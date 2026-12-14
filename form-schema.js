@@ -685,7 +685,7 @@
           {
             id: 'at_main_campus',
             type: 'radio',
-            label: 'Are you at Main Campus (Thaiba Baghait Campus)?',
+            label: 'Are you at Main Campus?',
             placeholder: '',
             hint: 'Select YES if you are already staying/located at the main campus.',
             required: true,
