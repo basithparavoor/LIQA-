@@ -2376,7 +2376,7 @@ td small {
 
 .liveDraftGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
   gap: 12px;
   margin-top: 14px;
 }
@@ -2669,9 +2669,36 @@ td small {
 
 /* ---------- LIVE TEAM PRESENCE & ACTIVITY HISTORY ---------- */
 
+.subCardHeadRight {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.activityFilterBar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.activityFilterBar .search {
+  flex: 1 1 210px;
+  min-width: 180px;
+  margin-bottom: 0;
+}
+
+.activityFilterBar select.control {
+  flex: 0 1 190px;
+  width: auto;
+  min-width: 150px;
+}
+
 .presenceGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
   gap: 12px;
 }
 
@@ -2802,4 +2829,486 @@ td small {
   color: var(--muted);
   white-space: nowrap;
   text-align: right;
+}
+
+
+/* ---------- MOBILE ADMIN STUDIO RESPONSIVE POLISH ---------- */
+
+@media screen and (max-width: 1024px) {
+  .builderGrid > .builderSidebar {
+    order: 2;
+  }
+}
+
+@media screen and (max-width: 768px) {
+  .adminTopbar {
+    gap: 10px;
+    border-radius: 14px;
+    margin-bottom: 14px;
+  }
+
+  .adminBrand {
+    width: 100%;
+    gap: 10px;
+  }
+
+  .adminBrand .brandmark {
+    width: 42px;
+    height: 46px;
+    padding: 4px;
+    border-radius: 11px;
+  }
+
+  .adminBrand h1 {
+    font-size: 16.5px;
+  }
+
+  .tabBar {
+    display: flex;
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    gap: 5px;
+    padding: 4px;
+  }
+
+  .tabBar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .tabBtn {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    padding: 8px 13px;
+    min-height: 36px;
+    font-size: 12.5px;
+  }
+
+  .adminTopbar .actions {
+    width: 100%;
+    gap: 8px;
+    align-items: center;
+  }
+
+  #currentRoleBadge {
+    order: 1;
+  }
+
+  #signOutBtn {
+    order: 2;
+    margin-left: auto;
+    min-height: 34px;
+    padding: 5px 12px;
+    font-size: 12.5px;
+  }
+
+  .publicLinkPill {
+    order: 3;
+    flex: 1 1 100%;
+    width: 100%;
+    min-width: 0;
+    justify-content: space-between;
+    padding: 4px 5px 4px 12px;
+    gap: 6px;
+  }
+
+  .publicLinkUrl {
+    flex: 1;
+    min-width: 0;
+    max-width: none;
+    font-size: 11.5px;
+  }
+
+  .quickFilterRow {
+    margin-bottom: 10px;
+  }
+
+  .quickFilterChips {
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+
+  .quickFilterChips::-webkit-scrollbar {
+    display: none;
+  }
+
+  #tableModeBtn {
+    display: none;
+  }
+
+  .toolbar {
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+
+  .toolbar .search {
+    flex: 1 1 100%;
+  }
+
+  .toolbar > button.btn {
+    flex: 1 1 calc(50% - 4px);
+    justify-content: center;
+  }
+
+  .subCard .rowActions {
+    flex-wrap: wrap;
+    white-space: normal;
+    gap: 7px;
+    padding-top: 10px;
+    margin-top: 2px;
+    border-top: 1px solid var(--line);
+  }
+
+  .subCard .rowActions .btn {
+    flex: 1 1 calc(50% - 4px);
+    justify-content: center;
+    min-height: 36px !important;
+  }
+
+  .subCard .rowActions .btn:first-child {
+    flex: 1 1 100%;
+  }
+
+  .subCardMeta > div {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+
+  .condModeWrap {
+    min-width: 0;
+    max-width: none;
+    width: 100%;
+  }
+
+  .sectionCardTopBar .rowActions,
+  .fieldItemHead .rowActions {
+    flex-wrap: wrap;
+    white-space: normal;
+    gap: 6px;
+  }
+
+  .modalCard {
+    max-height: 92dvh;
+  }
+
+  .modalHead {
+    padding: 13px 16px;
+  }
+
+  .modalHead h3 {
+    font-size: 15.5px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .modalHead .btn {
+    flex-shrink: 0;
+  }
+
+  .modalBody {
+    padding: 14px 16px calc(22px + env(safe-area-inset-bottom));
+    -webkit-overflow-scrolling: touch;
+  }
+}
+
+@media screen and (max-width: 640px) {
+  .login {
+    margin: 14px auto;
+  }
+
+  .statsGrid {
+    gap: 9px;
+    margin-bottom: 14px;
+  }
+
+  .statsGrid > .statCard:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+
+  .statCard {
+    padding: 12px 13px;
+    border-radius: 12px;
+  }
+
+  .statValue {
+    font-size: 21px;
+    margin-top: 4px;
+  }
+
+  .statSub {
+    font-size: 11px;
+  }
+
+  .liveMonitorCard {
+    padding: 12px;
+    border-radius: 14px;
+    margin-bottom: 12px;
+  }
+
+  .liveMonitorControls {
+    width: 100%;
+    gap: 6px;
+  }
+
+  .liveMonitorControls .btn {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+
+  .liveDraftGrid,
+  .presenceGrid {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .liveDraftCard,
+  .presenceCard {
+    padding: 12px;
+  }
+
+  .bulkBar {
+    padding: 11px 12px;
+    gap: 9px;
+  }
+
+  .bulkBar .actions {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+  }
+
+  .bulkBar .actions button {
+    width: 100%;
+    justify-content: center;
+    text-align: center;
+  }
+
+  .subCard {
+    padding: 13px 13px;
+  }
+
+  .subCardTitle {
+    font-size: 14.5px;
+    overflow-wrap: anywhere;
+  }
+
+  #builderPanel {
+    padding-bottom: 112px;
+  }
+
+  .builderCard,
+  .sectionCard {
+    padding: 14px 12px;
+    border-radius: 14px;
+  }
+
+  .builderToolbar {
+    padding: 12px;
+    gap: 10px;
+  }
+
+  .builderToolbar .actions {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .sectionCardTopBar {
+    gap: 8px;
+  }
+
+  .sectionCardTopBar .rowActions,
+  .fieldItemHead .rowActions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .fieldItem {
+    padding: 11px 10px;
+  }
+
+  .fieldItem.isConditional {
+    margin-left: 6px;
+    padding: 10px;
+  }
+
+  .optionsEditor {
+    padding: 10px;
+  }
+
+  .optionRow {
+    gap: 6px;
+  }
+
+  .optionRow input {
+    flex: 1 1 100%;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .optionRow .btn {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+
+  .optionRow .btnDanger {
+    flex: 0 0 38px;
+  }
+
+  .condBox {
+    padding: 10px;
+  }
+
+  .condRow {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .condRow select,
+  .condRow input {
+    width: 100%;
+    flex: 1 1 auto;
+  }
+
+  .stickySaveBar {
+    left: 8px;
+    right: 8px;
+    width: auto;
+    transform: none;
+    bottom: calc(8px + env(safe-area-inset-bottom));
+    padding: 10px 12px;
+    gap: 8px;
+    border-radius: 13px;
+  }
+
+  .stickySaveBar .stickyStatus {
+    font-size: 11.5px;
+    width: 100%;
+  }
+
+  .stickySaveBar .actions {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+  }
+
+  .stickySaveBar .actions #savePublishBtn {
+    grid-column: 1 / -1;
+  }
+
+  .accessUserRow {
+    padding: 12px;
+    gap: 10px;
+  }
+
+  .accessUserControls {
+    width: 100%;
+  }
+
+  .accessRoleSelectWrap {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+
+  .accessUserControls > button {
+    flex: 1 1 calc(50% - 4px);
+    justify-content: center;
+  }
+
+  .receptionBanner {
+    padding: 12px 14px;
+    gap: 10px;
+  }
+
+  .receptionBanner .actions,
+  #receptionScanHeroBtn {
+    width: 100%;
+  }
+
+  .activityFilterBar {
+    width: 100%;
+  }
+
+  .activityFilterBar .search {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+
+  .activityFilterBar .festos-select-wrap,
+  .activityFilterBar > select.control {
+    flex: 1 1 calc(50% - 4px);
+    min-width: 0;
+  }
+
+  .activityFilterBar > button {
+    flex: 1 1 calc(50% - 4px);
+    justify-content: center;
+  }
+
+  .activityLogList {
+    max-height: 62vh;
+  }
+
+  .activityLogItem {
+    padding: 10px 12px;
+    gap: 6px;
+  }
+
+  .activityLogLeft {
+    flex: 1 1 100%;
+  }
+
+  .activityLogTime {
+    width: 100%;
+    text-align: left;
+    font-size: 11px;
+  }
+
+  .detailModalBar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .detailModalBar .rowActions {
+    width: 100%;
+    flex-wrap: wrap;
+    white-space: normal;
+    gap: 6px;
+  }
+
+  .detailModalBar .rowActions .btn {
+    flex: 1 1 calc(50% - 4px);
+    justify-content: center;
+  }
+
+  .qrScannerBox .actions {
+    width: 100%;
+  }
+
+  .qrScannerBox .actions input.control {
+    flex: 1 1 100% !important;
+  }
+
+  .qrScannerBox .actions button {
+    flex: 1 1 calc(50% - 4px);
+    justify-content: center;
+  }
+}
+
+@media screen and (max-width: 420px) {
+  .subCardMeta {
+    grid-template-columns: 1fr;
+    gap: 7px;
+  }
+
+  .presenceMetaGrid {
+    grid-template-columns: 1fr;
+    gap: 5px;
+  }
 }

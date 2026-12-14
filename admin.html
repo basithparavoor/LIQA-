@@ -401,8 +401,8 @@
             <h2 style="margin: 0;">Login, Logout &amp; Action History</h2>
             <p class="sub" style="margin: 4px 0 0;">Real-time audit trail of portal logins, logouts, QR check-ins, edits, and publishing.</p>
           </div>
-          <div class="actions" style="flex-wrap: wrap;">
-            <input id="actSearchInput" class="search" style="min-width: 210px;" placeholder="Filter by email, name, action&hellip;" />
+          <div class="activityFilterBar">
+            <input id="actSearchInput" class="search" placeholder="Filter by email, name, action&hellip;" />
             <select id="actTypeFilter" class="control">
               <option value="all">All Events</option>
               <option value="auth">Logins &amp; Logouts</option>
@@ -2798,11 +2798,22 @@
           headLeft.appendChild(titleDiv);
           cHead.appendChild(headLeft);
 
-          if (att === 'YES' || att === 'NO') {
-            const mBadge = document.createElement('span');
-            mBadge.className = 'statusPill ' + (att === 'YES' ? 'yes' : 'no');
-            mBadge.textContent = att === 'YES' ? 'Attending' : 'Not Coming';
-            cHead.appendChild(mBadge);
+          if (att === 'YES' || att === 'NO' || r.checked_in) {
+            const headRight = document.createElement('div');
+            headRight.className = 'subCardHeadRight';
+            if (att === 'YES' || att === 'NO') {
+              const mBadge = document.createElement('span');
+              mBadge.className = 'statusPill ' + (att === 'YES' ? 'yes' : 'no');
+              mBadge.textContent = att === 'YES' ? 'Attending' : 'Not Coming';
+              headRight.appendChild(mBadge);
+            }
+            if (r.checked_in) {
+              const ciBadge = document.createElement('span');
+              ciBadge.className = 'statusPill checkedin';
+              ciBadge.textContent = '\u2713 Checked In';
+              headRight.appendChild(ciBadge);
+            }
+            cHead.appendChild(headRight);
           }
 
           const cMeta = document.createElement('div');
