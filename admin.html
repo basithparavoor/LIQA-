@@ -115,7 +115,7 @@
           <div class="builderCard">
             <h2>Registration End Time &amp; Message</h2>
             <div id="closingStatusTag" class="closingStatusTag open">Open (no end time set)</div>
-            <div class="grid" style="grid-template-columns: 1fr 1fr; gap: 10px;">
+            <div class="grid" style="grid-template-columns: 1fr; gap: 10px;">
               <label class="field">
                 <span class="fieldLabel">End Date</span>
                 <input id="cEndDate" type="date" placeholder="Select date" />
@@ -985,16 +985,17 @@
         modeLbl.style.color = 'var(--muted)';
         modeLbl.textContent = 'Show when:';
 
+        const modeSelWrap = document.createElement('div');
+        modeSelWrap.className = 'condModeWrap';
         const modeSel = document.createElement('select');
         modeSel.className = 'control';
-        modeSel.style.minHeight = '34px';
-        modeSel.style.width = 'auto';
         modeSel.innerHTML = '<option value="all">ALL conditions match (AND)</option><option value="any">ANY condition matches (OR)</option>';
         modeSel.value = targetObj.condition.mode || 'all';
         modeSel.addEventListener('change', function () {
           targetObj.condition.mode = modeSel.value;
           markDirty(true);
         });
+        modeSelWrap.appendChild(modeSel);
 
         const addRuleBtn = document.createElement('button');
         addRuleBtn.type = 'button';
@@ -1013,7 +1014,7 @@
         });
 
         modeRow.appendChild(modeLbl);
-        modeRow.appendChild(modeSel);
+        modeRow.appendChild(modeSelWrap);
         modeRow.appendChild(addRuleBtn);
         box.appendChild(modeRow);
 
@@ -1171,6 +1172,13 @@
           const secHead = document.createElement('div');
           secHead.className = 'sectionCardHead';
 
+          const secTopBar = document.createElement('div');
+          secTopBar.className = 'sectionCardTopBar';
+
+          const secNumTag = document.createElement('span');
+          secNumTag.className = 'sectionNumTag';
+          secNumTag.textContent = 'Section ' + String(sIdx + 1).padStart(2, '0');
+
           const inputs = document.createElement('div');
           inputs.className = 'sectionCardInputs';
 
@@ -1178,8 +1186,9 @@
           titleWrap.className = 'field';
           const tl = document.createElement('span');
           tl.className = 'fieldLabel';
-          tl.textContent = 'Section ' + (sIdx + 1) + ' Title';
+          tl.textContent = 'Section Title';
           const ti = document.createElement('input');
+          ti.type = 'text';
           ti.value = sec.title;
           ti.addEventListener('input', function () {
             sec.title = ti.value;
@@ -1195,6 +1204,7 @@
           dl.className = 'fieldLabel';
           dl.textContent = 'Section Description (optional)';
           const di = document.createElement('input');
+          di.type = 'text';
           di.value = sec.description || '';
           di.placeholder = 'Optional helper text under section title';
           di.addEventListener('input', function () {
@@ -1276,8 +1286,10 @@
           secActs.appendChild(addQBtn);
           secActs.appendChild(delSec);
 
+          secTopBar.appendChild(secNumTag);
+          secTopBar.appendChild(secActs);
+          secHead.appendChild(secTopBar);
           secHead.appendChild(inputs);
-          secHead.appendChild(secActs);
           secCard.appendChild(secHead);
 
           // Fields inside section
@@ -1410,11 +1422,12 @@
               eGrid.className = 'fieldEditGrid';
 
               const lField = document.createElement('label');
-              lField.className = 'field span2';
+              lField.className = 'field';
               const lSpan = document.createElement('span');
               lSpan.className = 'fieldLabel';
               lSpan.textContent = 'Question Label';
               const lIn = document.createElement('input');
+              lIn.type = 'text';
               lIn.value = fld.label;
               lIn.addEventListener('input', function () {
                 fld.label = lIn.value;
@@ -1451,15 +1464,11 @@
               tField.appendChild(tSpan);
               tField.appendChild(tSel);
 
-              const rField = document.createElement('label');
-              rField.className = 'field';
-              const rSpan = document.createElement('span');
-              rSpan.className = 'fieldLabel';
-              rSpan.textContent = 'Required & Width';
-              const rwWrap = document.createElement('div');
-              rwWrap.style.display = 'flex';
-              rwWrap.style.gap = '6px';
-
+              const reqField = document.createElement('label');
+              reqField.className = 'field';
+              const reqSpan = document.createElement('span');
+              reqSpan.className = 'fieldLabel';
+              reqSpan.textContent = 'Requirement';
               const reqSel = document.createElement('select');
               reqSel.innerHTML = '<option value="1">Required</option><option value="0">Optional</option>';
               reqSel.value = fld.required ? '1' : '0';
@@ -1468,26 +1477,31 @@
                 markDirty(true);
                 renderBuilder();
               });
+              reqField.appendChild(reqSpan);
+              reqField.appendChild(reqSel);
 
+              const wField = document.createElement('label');
+              wField.className = 'field';
+              const wSpan = document.createElement('span');
+              wSpan.className = 'fieldLabel';
+              wSpan.textContent = 'Field Width';
               const wSel = document.createElement('select');
-              wSel.innerHTML = '<option value="half">Half</option><option value="full">Full</option>';
+              wSel.innerHTML = '<option value="half">Half Width (2 columns)</option><option value="full">Full Width</option>';
               wSel.value = fld.width === 'full' ? 'full' : 'half';
               wSel.addEventListener('change', function () {
                 fld.width = wSel.value;
                 markDirty(true);
               });
-
-              rwWrap.appendChild(reqSel);
-              rwWrap.appendChild(wSel);
-              rField.appendChild(rSpan);
-              rField.appendChild(rwWrap);
+              wField.appendChild(wSpan);
+              wField.appendChild(wSel);
 
               const pField = document.createElement('label');
-              pField.className = 'field span2';
+              pField.className = 'field';
               const pSpan = document.createElement('span');
               pSpan.className = 'fieldLabel';
               pSpan.textContent = 'Placeholder (optional)';
               const pIn = document.createElement('input');
+              pIn.type = 'text';
               pIn.value = fld.placeholder || '';
               pIn.addEventListener('input', function () {
                 fld.placeholder = pIn.value;
@@ -1497,11 +1511,12 @@
               pField.appendChild(pIn);
 
               const hField = document.createElement('label');
-              hField.className = 'field span2';
+              hField.className = 'field';
               const hSpan = document.createElement('span');
               hSpan.className = 'fieldLabel';
               hSpan.textContent = 'Helper Hint (optional)';
               const hIn = document.createElement('input');
+              hIn.type = 'text';
               hIn.value = fld.hint || '';
               hIn.addEventListener('input', function () {
                 fld.hint = hIn.value;
@@ -1512,7 +1527,8 @@
 
               eGrid.appendChild(lField);
               eGrid.appendChild(tField);
-              eGrid.appendChild(rField);
+              eGrid.appendChild(reqField);
+              eGrid.appendChild(wField);
               eGrid.appendChild(pField);
               eGrid.appendChild(hField);
 
