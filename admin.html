@@ -117,6 +117,17 @@
 
       <p id="dashMsg" class="hidden"></p>
 
+      <div id="bulkBar" class="bulkBar hidden">
+        <span id="bulkBarCount" class="bulkBarCount">0 selected</span>
+        <div class="actions">
+          <button id="bulkEditBtn" class="btn btnSm btnPrimary hidden" type="button">Edit Selected</button>
+          <button id="bulkPrintBtn" class="btn btnSm" type="button">Print Separately</button>
+          <button id="bulkCsvBtn" class="btn btnSm" type="button">Export Selected CSV</button>
+          <button id="bulkDeleteBtn" class="btn btnSm btnDanger hidden" type="button">Delete Selected</button>
+          <button id="bulkClearBtn" class="btn btnSm" type="button">Clear</button>
+        </div>
+      </div>
+
       <div class="tableWrap">
         <table>
           <thead id="tableHead"></thead>
@@ -277,6 +288,8 @@
         </div>
       </div>
     </section>
+
+    <div id="adminPrintArea" aria-hidden="true"></div>
   </main>
 
   <!-- MODAL: SUBMISSION DETAILS, EMAIL LIST, OR LIVE PREVIEW -->
@@ -366,6 +379,14 @@
       const copyEmailsBtn = document.getElementById('copyEmailsBtn');
       const csvBtn = document.getElementById('csvBtn');
       const dashMsg = document.getElementById('dashMsg');
+      const bulkBar = document.getElementById('bulkBar');
+      const bulkBarCount = document.getElementById('bulkBarCount');
+      const bulkEditBtn = document.getElementById('bulkEditBtn');
+      const bulkPrintBtn = document.getElementById('bulkPrintBtn');
+      const bulkCsvBtn = document.getElementById('bulkCsvBtn');
+      const bulkDeleteBtn = document.getElementById('bulkDeleteBtn');
+      const bulkClearBtn = document.getElementById('bulkClearBtn');
+      const adminPrintArea = document.getElementById('adminPrintArea');
       const tableHead = document.getElementById('tableHead');
       const tableBody = document.getElementById('tableBody');
       const emptyDesktop = document.getElementById('emptyDesktop');
@@ -438,6 +459,7 @@
       let quickFilter = 'all';
       let tableViewMode = 'summary'; // 'summary' | 'full'
       const expandedFieldIds = new Set();
+      const selectedIds = new Set();
 
       function canEditPortal() {
         return currentRole === 'admin' || currentRole === 'editor';
@@ -720,6 +742,26 @@
           acts.appendChild(waLink);
         }
 
+        const prBtn = document.createElement('button');
+        prBtn.type = 'button';
+        prBtn.className = 'btn btnSm';
+        prBtn.textContent = 'Print';
+        prBtn.addEventListener('click', function () {
+          printRegistrationSlips([row]);
+        });
+        acts.appendChild(prBtn);
+
+        if (canEditPortal()) {
+          const edBtn = document.createElement('button');
+          edBtn.type = 'button';
+          edBtn.className = 'btn btnSm btnPrimary';
+          edBtn.textContent = 'Edit';
+          edBtn.addEventListener('click', function () {
+            openEditRegistrationModal(row);
+          });
+          acts.appendChild(edBtn);
+        }
+
         if (listRef.length > 1) {
           const prevB = document.createElement('button');
           prevB.type = 'button';
@@ -814,6 +856,561 @@
         }
 
         openModal(name + (listRef.length > 1 ? ' (' + (curIdx + 1) + ' of ' + listRef.length + ')' : ''), wrap);
+      }
+
+      function getSelectedRows() {
+        return rows.filter(function (r) { return selectedIds.has(r.id); });
+      }
+
+      function syncBulkBar() {
+        const validSet = new Set(rows.map(function (r) { return r.id; }));
+        Array.from(selectedIds).forEach(function (id) {
+          if (!validSet.has(id)) selectedIds.delete(id);
+        });
+        const count = selectedIds.size;
+        bulkBar.classList.toggle('hidden', count === 0);
+        bulkBarCount.textContent = count + ' registration(s) selected';
+        bulkEditBtn.classList.toggle('hidden', !canEditPortal());
+        bulkDeleteBtn.classList.toggle('hidden', !canEditPortal());
+      }
+
+      function printRegistrationSlips(rowsToPrint) {
+        if (!rowsToPrint || !rowsToPrint.length) return;
+        adminPrintArea.innerHTML = '';
+        const cols = getDisplayColumns();
+
+        rowsToPrint.forEach(function (r, idx) {
+          const slip = document.createElement('div');
+          slip.className = 'printSlip' + (idx < rowsToPrint.length - 1 ? ' printSlipBreak' : '');
+
+          const head = document.createElement('div');
+          head.className = 'receiptHeader';
+
+          const brand = document.createElement('div');
+          brand.className = 'receiptBrand';
+          const img = document.createElement('img');
+          img.src = 'thaiba-logo.png';
+          img.alt = 'Thaiba Garden Institutes';
+          const titleBox = document.createElement('div');
+          const h = document.createElement('h3');
+          h.className = 'receiptTitle';
+          h.textContent = (r.meta && r.meta.formTitle) ? r.meta.formTitle : (liveConfig.branding.title || 'Registration Slip');
+          const sub = document.createElement('p');
+          sub.className = 'receiptSub';
+          sub.textContent = liveConfig.branding.eyebrow || 'THAIBA GARDEN GROUP OF INSTITUTIONS';
+          titleBox.appendChild(h);
+          titleBox.appendChild(sub);
+          brand.appendChild(img);
+          brand.appendChild(titleBox);
+
+          const refChip = document.createElement('span');
+          refChip.className = 'refChip';
+          const ref = (r.meta && r.meta.refCode) ? r.meta.refCode : String(r.id || '').slice(0, 8).toUpperCase();
+          refChip.textContent = 'Ref: ' + ref;
+
+          head.appendChild(brand);
+          head.appendChild(refChip);
+          slip.appendChild(head);
+
+          const grid = document.createElement('div');
+          grid.className = 'printSlipGrid';
+          const metaLabels = (r.meta && r.meta.labels) ? r.meta.labels : {};
+
+          const subItem = document.createElement('div');
+          subItem.className = 'printField';
+          const subL = document.createElement('label');
+          subL.textContent = 'Submitted At';
+          const subV = document.createElement('div');
+          subV.textContent = new Date(r.created_at).toLocaleString();
+          subItem.appendChild(subL);
+          subItem.appendChild(subV);
+          grid.appendChild(subItem);
+
+          cols.forEach(function (c) {
+            const val = getRowValue(r, c.id);
+            if (val === '') return;
+            const item = document.createElement('div');
+            item.className = 'printField';
+            const lbl = document.createElement('label');
+            lbl.textContent = metaLabels[c.id] || c.label;
+            const d = document.createElement('div');
+            d.textContent = val;
+            item.appendChild(lbl);
+            item.appendChild(d);
+            grid.appendChild(item);
+          });
+
+          slip.appendChild(grid);
+
+          const foot = document.createElement('div');
+          foot.className = 'receiptFooterNote';
+          const att = getRowValue(r, 'attending_liqa').toUpperCase();
+          const leftNote = document.createElement('span');
+          leftNote.textContent = att === 'NO' ? 'Status: Not Attending' : 'Programme Venue: THAIBA BAGHAIT CAMPUS';
+          const rightNote = document.createElement('span');
+          rightNote.textContent = 'Printed: ' + new Date().toLocaleString();
+          foot.appendChild(leftNote);
+          foot.appendChild(rightNote);
+          slip.appendChild(foot);
+
+          adminPrintArea.appendChild(slip);
+        });
+
+        document.body.classList.add('printing-admin-slips');
+        function cleanup() {
+          document.body.classList.remove('printing-admin-slips');
+          window.removeEventListener('afterprint', cleanup);
+        }
+        window.addEventListener('afterprint', cleanup);
+        window.print();
+        setTimeout(cleanup, 1200);
+      }
+
+      function buildDynamicFieldControl(f, stateMap, onAfterChange) {
+        const wrap = document.createElement('div');
+        const hasCond = Boolean(f.condition && f.condition.rules && f.condition.rules.length);
+        wrap.className = 'field' + (f.width === 'full' ? ' full' : '') + (hasCond ? ' conditionalReveal' : '');
+        const lbl = document.createElement('div');
+        lbl.className = 'fieldLabel';
+        lbl.textContent = f.label + (f.required ? ' *' : '');
+        wrap.appendChild(lbl);
+
+        if (f.type === 'dependent_select') {
+          const pVal = f.parentFieldId ? (stateMap[f.parentFieldId] || '') : '';
+          const opts = TF.getDependentOptions(f, pVal, stateMap);
+          if (pVal && opts.length === 0) {
+            const ti = document.createElement('input');
+            ti.type = 'text';
+            ti.placeholder = 'Enter ' + f.label.toLowerCase();
+            ti.value = stateMap[f.id] || '';
+            ti.addEventListener('input', function () { stateMap[f.id] = ti.value; });
+            wrap.appendChild(ti);
+          } else {
+            const s = document.createElement('select');
+            s.disabled = !pVal;
+            const parentLabel = f.parentFieldId === 'department' ? 'department' : (f.parentFieldId || 'option');
+            const b = document.createElement('option');
+            b.value = '';
+            b.textContent = pVal ? (f.placeholder || 'Select...') : ('Select ' + parentLabel + ' first');
+            s.appendChild(b);
+            opts.forEach(function (opt) {
+              const o = document.createElement('option');
+              o.value = opt;
+              o.textContent = opt;
+              s.appendChild(o);
+            });
+            const rawVal = stateMap[f.id] || '';
+            const curSel = stateMap[f.id + '__sel'] || (opts.includes(rawVal) ? rawVal : (rawVal && opts.includes('OTHER') ? 'OTHER' : ''));
+            s.value = curSel;
+            s.addEventListener('change', function () {
+              stateMap[f.id + '__sel'] = s.value;
+              if (s.value !== 'OTHER') {
+                stateMap[f.id] = s.value;
+              } else if (opts.includes(stateMap[f.id])) {
+                stateMap[f.id] = '';
+              }
+              if (onAfterChange) onAfterChange(f.id);
+            });
+            wrap.appendChild(s);
+            if (curSel === 'OTHER') {
+              const ci = document.createElement('input');
+              ci.type = 'text';
+              ci.style.marginTop = '8px';
+              ci.placeholder = 'Enter custom ' + f.label.toLowerCase();
+              ci.value = stateMap[f.id] || '';
+              ci.addEventListener('input', function () { stateMap[f.id] = ci.value; });
+              wrap.appendChild(ci);
+            }
+          }
+        } else if (f.type === 'post_office') {
+          const ti = document.createElement('input');
+          ti.type = 'text';
+          ti.placeholder = 'Enter post office';
+          ti.value = stateMap[f.id] || '';
+          ti.addEventListener('input', function () { stateMap[f.id] = ti.value; });
+          wrap.appendChild(ti);
+        } else if (f.type === 'select') {
+          const s = document.createElement('select');
+          const b = document.createElement('option');
+          b.value = '';
+          b.textContent = f.placeholder || 'Select...';
+          s.appendChild(b);
+          (f.options || []).forEach(function (opt) {
+            const o = document.createElement('option');
+            o.value = opt;
+            o.textContent = opt;
+            s.appendChild(o);
+          });
+          if (stateMap[f.id] && !(f.options || []).includes(stateMap[f.id])) {
+            const extra = document.createElement('option');
+            extra.value = stateMap[f.id];
+            extra.textContent = stateMap[f.id];
+            s.appendChild(extra);
+          }
+          s.value = stateMap[f.id] || '';
+          s.addEventListener('change', function () {
+            stateMap[f.id] = s.value;
+            if (f.id === 'state') stateMap['district'] = '';
+            if (f.id === 'department') {
+              stateMap['institution'] = '';
+              stateMap['moral_unit'] = '';
+              stateMap['moral_division'] = '';
+              stateMap['designation'] = '';
+              stateMap['designation__sel'] = '';
+            }
+            if (onAfterChange) onAfterChange(f.id);
+          });
+          wrap.appendChild(s);
+        } else if (f.type === 'radio' || f.type === 'checkbox') {
+          const isCheck = f.type === 'checkbox';
+          const cg = document.createElement('div');
+          cg.className = 'choiceGroup';
+          (f.options || []).forEach(function (opt) {
+            const card = document.createElement('label');
+            const checked = isCheck
+              ? Array.isArray(stateMap[f.id]) && stateMap[f.id].includes(opt)
+              : String(stateMap[f.id] || '') === opt;
+            card.className = 'choiceCard' + (checked ? ' selected' : '');
+            const inp = document.createElement('input');
+            inp.type = isCheck ? 'checkbox' : 'radio';
+            inp.name = 'edit_' + f.id;
+            inp.checked = checked;
+            inp.addEventListener('change', function () {
+              if (isCheck) {
+                const arr = Array.isArray(stateMap[f.id]) ? stateMap[f.id].slice() : [];
+                if (inp.checked && !arr.includes(opt)) arr.push(opt);
+                if (!inp.checked) {
+                  const i = arr.indexOf(opt);
+                  if (i >= 0) arr.splice(i, 1);
+                }
+                stateMap[f.id] = arr;
+              } else {
+                stateMap[f.id] = opt;
+                if (f.id === 'moral_unit') {
+                  stateMap['moral_division'] = '';
+                  stateMap['designation'] = '';
+                  stateMap['designation__sel'] = '';
+                }
+              }
+              if (onAfterChange) onAfterChange(f.id);
+            });
+            const sp = document.createElement('span');
+            sp.textContent = opt;
+            card.appendChild(inp);
+            card.appendChild(sp);
+            cg.appendChild(card);
+          });
+          wrap.appendChild(cg);
+        } else {
+          const inp = document.createElement(f.type === 'textarea' ? 'textarea' : 'input');
+          if (f.type !== 'textarea') inp.type = ['number', 'date', 'time', 'email', 'tel'].includes(f.type) ? f.type : 'text';
+          if (f.readOnly) {
+            inp.readOnly = true;
+            inp.classList.add('isCalculated');
+          }
+          inp.placeholder = f.placeholder || '';
+          inp.value = stateMap[f.id] == null ? '' : String(stateMap[f.id]);
+          inp.addEventListener('input', function () {
+            stateMap[f.id] = inp.value;
+            if (f.id === 'male_members' || f.id === 'female_members' || f.id === 'adult_members' || f.id === 'child_members') {
+              const tot = TF.computeFamilyTotal(stateMap, f.id);
+              stateMap['family_total'] = String(tot);
+              const totInput = wrap.parentNode ? wrap.parentNode.querySelector('[data-edit-id="family_total"]') : null;
+              if (totInput) totInput.value = String(tot);
+            }
+          });
+          inp.dataset.editId = f.id;
+          wrap.appendChild(inp);
+        }
+        return wrap;
+      }
+
+      function openEditRegistrationModal(row) {
+        if (!canEditPortal()) return;
+        const editValues = {};
+        TF.flattenFields(liveConfig).forEach(function (item) {
+          const f = item.field;
+          const raw = (row.answers && Object.prototype.hasOwnProperty.call(row.answers, f.id))
+            ? row.answers[f.id]
+            : row[f.id];
+          if (f.type === 'checkbox') {
+            editValues[f.id] = Array.isArray(raw) ? raw.slice() : (raw ? String(raw).split(',').map(function (s) { return s.trim(); }).filter(Boolean) : []);
+          } else {
+            editValues[f.id] = raw == null ? (f.defaultValue || '') : String(raw);
+          }
+        });
+
+        const container = document.createElement('form');
+        const msgBox = document.createElement('p');
+        msgBox.className = 'hidden';
+        container.appendChild(msgBox);
+
+        const sectionsWrap = document.createElement('div');
+        container.appendChild(sectionsWrap);
+
+        function renderEditForm() {
+          if (window.festosClosePickers) window.festosClosePickers();
+          const vis = TF.computeVisibility(liveConfig, editValues);
+          sectionsWrap.innerHTML = '';
+
+          (liveConfig.sections || []).forEach(function (sec) {
+            if (!vis.visibleSectionIds.has(sec.id)) return;
+            const secEl = document.createElement('section');
+            secEl.className = 'formSection';
+            const h = document.createElement('div');
+            h.className = 'detailSectionTitle';
+            h.textContent = sec.title;
+            secEl.appendChild(h);
+
+            const grid = document.createElement('div');
+            grid.className = 'grid';
+
+            (sec.fields || []).forEach(function (f) {
+              if (!vis.visibleFieldIds.has(f.id)) return;
+              const ctrl = buildDynamicFieldControl(f, editValues, function () {
+                renderEditForm();
+              });
+              grid.appendChild(ctrl);
+            });
+
+            secEl.appendChild(grid);
+            sectionsWrap.appendChild(secEl);
+          });
+
+          if (window.festosEnhanceSelects) {
+            window.festosEnhanceSelects(sectionsWrap);
+          }
+        }
+
+        const foot = document.createElement('div');
+        foot.className = 'actions';
+        foot.style.justifyContent = 'flex-end';
+        foot.style.marginTop = '12px';
+
+        const cancelBtn = document.createElement('button');
+        cancelBtn.type = 'button';
+        cancelBtn.className = 'btn';
+        cancelBtn.textContent = 'Cancel';
+        cancelBtn.addEventListener('click', closeModal);
+
+        const saveBtn = document.createElement('button');
+        saveBtn.type = 'submit';
+        saveBtn.className = 'btn btnPrimary';
+        saveBtn.textContent = 'Save Changes';
+
+        foot.appendChild(cancelBtn);
+        foot.appendChild(saveBtn);
+        container.appendChild(foot);
+
+        container.addEventListener('submit', async function (e) {
+          e.preventDefault();
+          setBanner(msgBox, '');
+          const vis = TF.computeVisibility(liveConfig, editValues);
+          const nextAnswers = Object.assign({}, row.answers || {});
+          const nextLabels = Object.assign({}, (row.meta && row.meta.labels) || {});
+          const nextOrder = [];
+          const updatePayload = {};
+
+          TF.LEGACY_FIELDS.forEach(function (lf) {
+            updatePayload[lf] = TF.NUMBER_LEGACY_FIELDS.has(lf) ? 0 : null;
+          });
+
+          TF.flattenFields(liveConfig).forEach(function (item) {
+            const f = item.field;
+            if (!vis.visibleFieldIds.has(f.id)) {
+              delete nextAnswers[f.id];
+              return;
+            }
+            const raw = editValues[f.id];
+            const clean = Array.isArray(raw) ? raw.slice() : (raw == null ? '' : String(raw).trim());
+            nextAnswers[f.id] = clean;
+            nextLabels[f.id] = f.label;
+            nextOrder.push(f.id);
+
+            if (TF.LEGACY_FIELDS.has(f.id)) {
+              updatePayload[f.id] = TF.NUMBER_LEGACY_FIELDS.has(f.id)
+                ? (clean === '' ? 0 : Number(clean))
+                : (clean === '' ? null : clean);
+            }
+          });
+
+          updatePayload.answers = nextAnswers;
+          updatePayload.meta = Object.assign({}, row.meta || {}, {
+            formTitle: liveConfig.branding.title,
+            labels: nextLabels,
+            order: nextOrder
+          });
+
+          saveBtn.disabled = true;
+          saveBtn.textContent = 'Saving\u2026';
+
+          const res = await client
+            .from('registrations')
+            .update(updatePayload)
+            .eq('id', row.id)
+            .select('*')
+            .single();
+
+          saveBtn.disabled = false;
+          saveBtn.textContent = 'Save Changes';
+
+          if (res.error) {
+            setBanner(msgBox, 'Update failed: ' + res.error.message, 'error');
+            return;
+          }
+
+          const idx = rows.findIndex(function (x) { return x.id === row.id; });
+          if (idx >= 0 && res.data) rows[idx] = res.data;
+          closeModal();
+          renderRegistrations();
+          setBanner(dashMsg, 'Registration updated successfully.', 'success');
+        });
+
+        renderEditForm();
+        openModal('Edit Registration: ' + (getRowValue(row, 'full_name') || getRowValue(row, 'place') || 'Record'), container);
+      }
+
+      function openBulkEditModal() {
+        if (!canEditPortal()) return;
+        const selected = getSelectedRows();
+        if (!selected.length) return;
+
+        const allFields = TF.flattenFields(liveConfig).map(function (x) { return x.field; });
+        let targetField = allFields[0];
+        const bulkState = {};
+
+        const wrap = document.createElement('form');
+        const msgBox = document.createElement('p');
+        msgBox.className = 'hidden';
+
+        const info = document.createElement('p');
+        info.className = 'sub';
+        info.style.marginBottom = '14px';
+        info.textContent = 'Update a field across ' + selected.length + ' selected registration(s).';
+
+        const fieldPickLabel = document.createElement('label');
+        fieldPickLabel.className = 'field';
+        fieldPickLabel.style.marginBottom = '14px';
+        const fpSpan = document.createElement('span');
+        fpSpan.className = 'fieldLabel';
+        fpSpan.textContent = 'Select Field to Update';
+        const fpSel = document.createElement('select');
+        allFields.forEach(function (f) {
+          const o = document.createElement('option');
+          o.value = f.id;
+          o.textContent = f.label;
+          fpSel.appendChild(o);
+        });
+        fieldPickLabel.appendChild(fpSpan);
+        fieldPickLabel.appendChild(fpSel);
+
+        const valueSlot = document.createElement('div');
+        valueSlot.style.marginBottom = '16px';
+
+        function renderTargetValueControl() {
+          valueSlot.innerHTML = '';
+          const f = targetField;
+          if (!f) return;
+
+          if (f.type === 'dependent_select' && f.parentFieldId === 'department') {
+            const note = document.createElement('div');
+            note.className = 'pinStatusHint';
+            note.style.marginBottom = '8px';
+            note.textContent = 'Enter or select the value to apply to all selected records:';
+            valueSlot.appendChild(note);
+            const ti = document.createElement('input');
+            ti.type = 'text';
+            ti.className = 'control';
+            ti.placeholder = 'Enter ' + f.label;
+            ti.value = bulkState[f.id] || '';
+            ti.addEventListener('input', function () { bulkState[f.id] = ti.value; });
+            valueSlot.appendChild(ti);
+            return;
+          }
+
+          const pseudoField = Object.assign({}, f, { width: 'full', required: false });
+          if (pseudoField.type === 'dependent_select') pseudoField.type = 'text';
+          const ctrl = buildDynamicFieldControl(pseudoField, bulkState, function () {
+            renderTargetValueControl();
+          });
+          valueSlot.appendChild(ctrl);
+          if (window.festosEnhanceSelects) window.festosEnhanceSelects(valueSlot);
+        }
+
+        fpSel.addEventListener('change', function () {
+          targetField = allFields.find(function (f) { return f.id === fpSel.value; }) || allFields[0];
+          renderTargetValueControl();
+        });
+
+        const foot = document.createElement('div');
+        foot.className = 'actions';
+        foot.style.justifyContent = 'flex-end';
+
+        const cancelBtn = document.createElement('button');
+        cancelBtn.type = 'button';
+        cancelBtn.className = 'btn';
+        cancelBtn.textContent = 'Cancel';
+        cancelBtn.addEventListener('click', closeModal);
+
+        const applyBtn = document.createElement('button');
+        applyBtn.type = 'submit';
+        applyBtn.className = 'btn btnPrimary';
+        applyBtn.textContent = 'Apply to ' + selected.length + ' Selected';
+
+        foot.appendChild(cancelBtn);
+        foot.appendChild(applyBtn);
+
+        wrap.appendChild(msgBox);
+        wrap.appendChild(info);
+        wrap.appendChild(fieldPickLabel);
+        wrap.appendChild(valueSlot);
+        wrap.appendChild(foot);
+
+        wrap.addEventListener('submit', async function (e) {
+          e.preventDefault();
+          if (!targetField) return;
+          setBanner(msgBox, '');
+          const f = targetField;
+          const rawVal = bulkState[f.id];
+          const cleanVal = Array.isArray(rawVal) ? rawVal.slice() : (rawVal == null ? '' : String(rawVal).trim());
+
+          applyBtn.disabled = true;
+          applyBtn.textContent = 'Updating\u2026';
+
+          try {
+            for (const r of selected) {
+              const nextAnswers = Object.assign({}, r.answers || {});
+              nextAnswers[f.id] = cleanVal;
+              const nextLabels = Object.assign({}, (r.meta && r.meta.labels) || {});
+              nextLabels[f.id] = f.label;
+              const payload = {
+                answers: nextAnswers,
+                meta: Object.assign({}, r.meta || {}, { labels: nextLabels })
+              };
+              if (TF.LEGACY_FIELDS.has(f.id)) {
+                payload[f.id] = TF.NUMBER_LEGACY_FIELDS.has(f.id)
+                  ? (cleanVal === '' ? 0 : Number(cleanVal))
+                  : (cleanVal === '' ? null : cleanVal);
+              }
+              const res = await client.from('registrations').update(payload).eq('id', r.id).select('*').single();
+              if (res.error) throw new Error(res.error.message);
+              const idx = rows.findIndex(function (x) { return x.id === r.id; });
+              if (idx >= 0 && res.data) rows[idx] = res.data;
+            }
+            closeModal();
+            renderRegistrations();
+            setBanner(dashMsg, 'Updated "' + f.label + '" on ' + selected.length + ' registration(s).', 'success');
+          } catch (err) {
+            setBanner(msgBox, 'Bulk update failed: ' + err.message, 'error');
+          } finally {
+            applyBtn.disabled = false;
+            applyBtn.textContent = 'Apply to ' + selected.length + ' Selected';
+          }
+        });
+
+        renderTargetValueControl();
+        openModal('Bulk Edit Selected (' + selected.length + ')', wrap);
+        if (window.festosEnhanceSelects) window.festosEnhanceSelects(wrap);
       }
 
       function openCollectedEmailsModal() {
@@ -953,6 +1550,7 @@
         tableModeBtn.textContent = tableViewMode === 'full' ? 'View: All Columns' : 'View: Summary';
 
         renderQuickFilterChips();
+        syncBulkBar();
 
         const allCols = getDisplayColumns();
         tableHead.innerHTML = '';
@@ -960,6 +1558,23 @@
         mobileCards.innerHTML = '';
 
         const headTr = document.createElement('tr');
+        const thCheck = document.createElement('th');
+        thCheck.style.width = '38px';
+        const selectAllCheck = document.createElement('input');
+        selectAllCheck.type = 'checkbox';
+        selectAllCheck.className = 'rowCheck';
+        selectAllCheck.title = 'Select all visible';
+        selectAllCheck.checked = filtered.length > 0 && filtered.every(function (r) { return selectedIds.has(r.id); });
+        selectAllCheck.addEventListener('change', function () {
+          filtered.forEach(function (r) {
+            if (selectAllCheck.checked) selectedIds.add(r.id);
+            else selectedIds.delete(r.id);
+          });
+          renderRegistrations();
+        });
+        thCheck.appendChild(selectAllCheck);
+        headTr.appendChild(thCheck);
+
         if (tableViewMode === 'full') {
           const thSub = document.createElement('th');
           thSub.textContent = 'Submitted';
@@ -985,9 +1600,23 @@
           const tr = document.createElement('tr');
           tr.className = 'regRowClickable';
           tr.addEventListener('click', function (ev) {
-            if (ev.target.closest('button, a')) return;
+            if (ev.target.closest('button, a, input[type="checkbox"]')) return;
             openRowDetailModal(r, filtered, rIdx);
           });
+
+          const tdCheck = document.createElement('td');
+          const rowCb = document.createElement('input');
+          rowCb.type = 'checkbox';
+          rowCb.className = 'rowCheck';
+          rowCb.checked = selectedIds.has(r.id);
+          rowCb.addEventListener('change', function () {
+            if (rowCb.checked) selectedIds.add(r.id);
+            else selectedIds.delete(r.id);
+            syncBulkBar();
+            selectAllCheck.checked = filtered.length > 0 && filtered.every(function (x) { return selectedIds.has(x.id); });
+          });
+          tdCheck.appendChild(rowCb);
+          tr.appendChild(tdCheck);
 
           const fullName = getRowValue(r, 'full_name');
           const email = getRowValue(r, 'email');
@@ -1160,7 +1789,21 @@
           viewBtn.addEventListener('click', function () { openRowDetailModal(r, filtered, rIdx); });
 
           actWrap.appendChild(viewBtn);
+          const printBtn = document.createElement('button');
+          printBtn.type = 'button';
+          printBtn.className = 'btn btnSm';
+          printBtn.textContent = 'Print';
+          printBtn.addEventListener('click', function () { printRegistrationSlips([r]); });
+          actWrap.appendChild(printBtn);
+
           if (canEditPortal()) {
+            const editBtn = document.createElement('button');
+            editBtn.type = 'button';
+            editBtn.className = 'btn btnSm';
+            editBtn.textContent = 'Edit';
+            editBtn.addEventListener('click', function () { openEditRegistrationModal(r); });
+            actWrap.appendChild(editBtn);
+
             const delBtn = document.createElement('button');
             delBtn.type = 'button';
             delBtn.className = 'btn btnSm btnDanger';
@@ -1177,6 +1820,18 @@
           card.className = 'subCard';
           const cHead = document.createElement('div');
           cHead.className = 'subCardHead';
+          const headLeft = document.createElement('div');
+          headLeft.className = 'subCardHeadLeft';
+          const mCb = document.createElement('input');
+          mCb.type = 'checkbox';
+          mCb.className = 'rowCheck';
+          mCb.style.marginTop = '3px';
+          mCb.checked = selectedIds.has(r.id);
+          mCb.addEventListener('change', function () {
+            if (mCb.checked) selectedIds.add(r.id);
+            else selectedIds.delete(r.id);
+            syncBulkBar();
+          });
           const titleDiv = document.createElement('div');
           const titleEl = document.createElement('div');
           titleEl.className = 'subCardTitle';
@@ -1186,7 +1841,9 @@
           timeEl.textContent = [desig, inst].filter(Boolean).join(' · ') || new Date(r.created_at).toLocaleString();
           titleDiv.appendChild(titleEl);
           titleDiv.appendChild(timeEl);
-          cHead.appendChild(titleDiv);
+          headLeft.appendChild(mCb);
+          headLeft.appendChild(titleDiv);
+          cHead.appendChild(headLeft);
 
           if (att === 'YES' || att === 'NO') {
             const mBadge = document.createElement('span');
@@ -1222,7 +1879,21 @@
           mView.addEventListener('click', function () { openRowDetailModal(r, filtered, rIdx); });
 
           cAct.appendChild(mView);
+          const mPrint = document.createElement('button');
+          mPrint.type = 'button';
+          mPrint.className = 'btn btnSm';
+          mPrint.textContent = 'Print';
+          mPrint.addEventListener('click', function () { printRegistrationSlips([r]); });
+          cAct.appendChild(mPrint);
+
           if (canEditPortal()) {
+            const mEdit = document.createElement('button');
+            mEdit.type = 'button';
+            mEdit.className = 'btn btnSm';
+            mEdit.textContent = 'Edit';
+            mEdit.addEventListener('click', function () { openEditRegistrationModal(r); });
+            cAct.appendChild(mEdit);
+
             const mDel = document.createElement('button');
             mDel.type = 'button';
             mDel.className = 'btn btnSm btnDanger';
@@ -1242,8 +1913,8 @@
         emptyMobile.classList.toggle('hidden', !isEmpty);
       }
 
-      function exportCsv() {
-        const filtered = getFilteredRows();
+      function exportCsv(customList) {
+        const filtered = Array.isArray(customList) ? customList : getFilteredRows();
         if (!filtered.length) return;
         const cols = getDisplayColumns();
         const header = ['Submitted At'].concat(cols.map(function (c) { return c.label; }));
@@ -2678,7 +3349,31 @@
       });
       refreshBtn.addEventListener('click', loadAllData);
       copyEmailsBtn.addEventListener('click', openCollectedEmailsModal);
-      csvBtn.addEventListener('click', exportCsv);
+      csvBtn.addEventListener('click', function () { exportCsv(); });
+      bulkEditBtn.addEventListener('click', openBulkEditModal);
+      bulkPrintBtn.addEventListener('click', function () { printRegistrationSlips(getSelectedRows()); });
+      bulkCsvBtn.addEventListener('click', function () { exportCsv(getSelectedRows()); });
+      bulkClearBtn.addEventListener('click', function () {
+        selectedIds.clear();
+        renderRegistrations();
+      });
+      bulkDeleteBtn.addEventListener('click', async function () {
+        if (!canEditPortal()) return;
+        const selected = getSelectedRows();
+        if (!selected.length) return;
+        if (!window.confirm('Delete ' + selected.length + ' selected registration(s) permanently?')) return;
+        setBanner(dashMsg, '');
+        const ids = selected.map(function (r) { return r.id; });
+        const res = await client.from('registrations').delete().in('id', ids);
+        if (res.error) {
+          setBanner(dashMsg, 'Bulk delete failed: ' + res.error.message, 'error');
+          return;
+        }
+        rows = rows.filter(function (r) { return !selectedIds.has(r.id); });
+        selectedIds.clear();
+        renderRegistrations();
+        setBanner(dashMsg, 'Deleted ' + ids.length + ' registration(s).', 'success');
+      });
       addSectionTopBtn.addEventListener('click', addNewSection);
       addSectionBottomBtn.addEventListener('click', addNewSection);
       previewFormBtn.addEventListener('click', openPreviewModal);

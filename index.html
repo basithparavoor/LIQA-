@@ -46,12 +46,34 @@
       <h2 class="stateHeading">Registration Submitted</h2>
       <p id="submittedMsg" class="stateMessage">Registration submitted successfully. Thank you.</p>
       <p id="submittedMeta" class="stateSubMeta"></p>
+      <div style="margin-bottom: 18px;">
+        <span id="submittedRefChip" class="refChip hidden"></span>
+      </div>
       <div class="stateActions">
         <button id="toggleDetailsBtn" class="btn btnPrimary" type="button">View Submitted Details</button>
-        <button id="printSummaryBtn" class="btn" type="button">Print / Save</button>
+        <button id="printSummaryBtn" class="btn" type="button">Print / Save PDF</button>
+        <button id="downloadReceiptBtn" class="btn" type="button">Download Receipt</button>
       </div>
       <div id="submittedDetailsWrap" class="submittedDetailsWrap hidden">
-        <div id="submittedDetailsList" class="detailList"></div>
+        <div class="receiptCard">
+          <div class="receiptHeader">
+            <div class="receiptBrand">
+              <img src="thaiba-logo.png" alt="Thaiba Garden Institutes" />
+              <div>
+                <h3 id="receiptFormTitle" class="receiptTitle">Liqa' Programme &amp; Visit Registration</h3>
+                <p id="receiptOrgSub" class="receiptSub">THAIBA GARDEN GROUP OF INSTITUTIONS</p>
+              </div>
+            </div>
+            <div>
+              <span id="receiptRefTag" class="refChip"></span>
+            </div>
+          </div>
+          <div id="submittedDetailsList" class="detailList"></div>
+          <div class="receiptFooterNote">
+            <span id="receiptVenueNote">Programme Venue: THAIBA BAGHAIT CAMPUS</span>
+            <span id="receiptDateNote"></span>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -91,9 +113,16 @@
       const submittedView = document.getElementById('submittedView');
       const submittedMsg = document.getElementById('submittedMsg');
       const submittedMeta = document.getElementById('submittedMeta');
+      const submittedRefChip = document.getElementById('submittedRefChip');
       const toggleDetailsBtn = document.getElementById('toggleDetailsBtn');
       const printSummaryBtn = document.getElementById('printSummaryBtn');
+      const downloadReceiptBtn = document.getElementById('downloadReceiptBtn');
       const submittedDetailsWrap = document.getElementById('submittedDetailsWrap');
+      const receiptFormTitle = document.getElementById('receiptFormTitle');
+      const receiptOrgSub = document.getElementById('receiptOrgSub');
+      const receiptRefTag = document.getElementById('receiptRefTag');
+      const receiptVenueNote = document.getElementById('receiptVenueNote');
+      const receiptDateNote = document.getElementById('receiptDateNote');
       const submittedDetailsList = document.getElementById('submittedDetailsList');
       const closedView = document.getElementById('closedView');
       const closedMsg = document.getElementById('closedMsg');
@@ -867,8 +896,10 @@
           }
         });
 
+        const refCode = 'LIQA-' + Math.random().toString(36).slice(2, 8).toUpperCase();
         payload.answers = answers;
         payload.meta = {
+          refCode: refCode,
           formTitle: activeConfig.branding.title,
           labels: labels,
           order: order
@@ -903,8 +934,11 @@
             }).filter(function (it) { return it.value !== ''; });
 
             const snapshot = {
+              refCode: refCode,
               submittedAt: new Date().toISOString(),
+              eyebrow: activeConfig.branding.eyebrow || 'THAIBA GARDEN GROUP OF INSTITUTIONS',
               formTitle: activeConfig.branding.title,
+              attending: answers.attending_liqa || '',
               successMessage: activeConfig.branding.successMessage || 'Registration submitted successfully. Thank you.',
               items: items
             };
@@ -951,19 +985,77 @@
         });
       }
 
+      let activeSnapshot = null;
+
       function showSubmittedView(snapshot) {
+        activeSnapshot = snapshot;
         form.classList.add('hidden');
         progressWrap.classList.add('hidden');
         closedView.classList.add('hidden');
         submittedView.classList.remove('hidden');
 
         submittedMsg.textContent = snapshot.successMessage || activeConfig.branding.successMessage || 'Registration submitted successfully. Thank you.';
-        submittedMeta.textContent = snapshot.submittedAt
-          ? ('Submitted on ' + new Date(snapshot.submittedAt).toLocaleString())
-          : '';
+        const formattedTime = snapshot.submittedAt ? new Date(snapshot.submittedAt).toLocaleString() : '';
+        submittedMeta.textContent = formattedTime ? ('Submitted on ' + formattedTime) : '';
+
+        const refText = snapshot.refCode ? ('Ref: ' + snapshot.refCode) : 'Confirmed';
+        submittedRefChip.textContent = refText;
+        submittedRefChip.classList.toggle('hidden', !snapshot.refCode);
+        receiptRefTag.textContent = refText;
+        receiptFormTitle.textContent = snapshot.formTitle || activeConfig.branding.title || 'Registration Receipt';
+        receiptOrgSub.textContent = snapshot.eyebrow || activeConfig.branding.eyebrow || 'THAIBA GARDEN GROUP OF INSTITUTIONS';
+        receiptDateNote.textContent = formattedTime ? ('Submitted: ' + formattedTime) : '';
+        receiptVenueNote.classList.toggle('hidden', String(snapshot.attending || '').toUpperCase() === 'NO');
+
         renderSubmittedDetails(snapshot);
         submittedDetailsWrap.classList.add('hidden');
         toggleDetailsBtn.textContent = 'View Submitted Details';
+      }
+
+      function escapeHtml(str) {
+        return String(str == null ? '' : str)
+          .replaceAll('&', '&amp;')
+          .replaceAll('<', '&lt;')
+          .replaceAll('>', '&gt;')
+          .replaceAll('"', '&quot;');
+      }
+
+      function downloadReceiptFile() {
+        if (!activeSnapshot) return;
+        const rowsHtml = (activeSnapshot.items || []).map(function (it) {
+          return '<div class="item"><div class="lbl">' + escapeHtml(it.label) + '</div><div class="val">' + escapeHtml(it.value) + '</div></div>';
+        }).join('');
+        const timeStr = activeSnapshot.submittedAt ? new Date(activeSnapshot.submittedAt).toLocaleString() : '';
+        const refStr = activeSnapshot.refCode || 'CONFIRMED';
+        const showVenue = String(activeSnapshot.attending || '').toUpperCase() !== 'NO';
+
+        const docHtml = '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+          + '<title>Thaiba Registration Receipt - ' + escapeHtml(refStr) + '</title>'
+          + '<style>body{font-family:system-ui,-apple-system,sans-serif;background:#f6f8f5;color:#272d32;margin:0;padding:24px}'
+          + '.card{max-width:760px;margin:0 auto;background:#fff;border:1px solid #cdd7ce;border-radius:16px;padding:28px}'
+          + '.head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;border-bottom:2px solid #e2e8e2;padding-bottom:16px;margin-bottom:20px}'
+          + '.eyebrow{font-size:11px;font-weight:700;letter-spacing:1.4px;color:#42a255;text-transform:uppercase;margin:0 0 4px}'
+          + 'h1{margin:0;font-size:20px}.ref{background:#eef7ef;color:#2a783a;border:1px solid #c3dec6;padding:6px 14px;border-radius:999px;font-weight:700;font-size:13px}'
+          + '.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}@media(max-width:600px){.grid{grid-template-columns:1fr}}'
+          + '.item{border:1px solid #e2e8e2;border-radius:10px;padding:10px 12px;background:#fafcfa}'
+          + '.lbl{font-size:11px;font-weight:700;text-transform:uppercase;color:#6c747a;margin-bottom:4px}'
+          + '.val{font-size:14px;font-weight:600;word-break:break-word}'
+          + '.foot{margin-top:20px;padding-top:14px;border-top:1px dashed #cdd7ce;font-size:12px;color:#6c747a;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}'
+          + '</style></head><body><div class="card"><div class="head"><div><p class="eyebrow">'
+          + escapeHtml(activeSnapshot.eyebrow || 'THAIBA GARDEN GROUP OF INSTITUTIONS')
+          + '</p><h1>' + escapeHtml(activeSnapshot.formTitle || 'Registration Receipt') + '</h1></div>'
+          + '<div class="ref">Ref: ' + escapeHtml(refStr) + '</div></div>'
+          + '<div class="grid">' + rowsHtml + '</div>'
+          + '<div class="foot"><span>' + (showVenue ? 'Programme Venue: THAIBA BAGHAIT CAMPUS' : 'Status: Submitted') + '</span>'
+          + '<span>Submitted: ' + escapeHtml(timeStr) + '</span></div></div></body></html>';
+
+        const blob = new Blob([docHtml], { type: 'text/html;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'thaiba-registration-' + refStr.toLowerCase() + '.html';
+        a.click();
+        URL.revokeObjectURL(url);
       }
 
       function showClosedView(cfg) {
@@ -990,8 +1082,17 @@
       printSummaryBtn.addEventListener('click', function () {
         submittedDetailsWrap.classList.remove('hidden');
         toggleDetailsBtn.textContent = 'Hide Submitted Details';
+        document.body.classList.add('printing-responder-slip');
+        function cleanupPrint() {
+          document.body.classList.remove('printing-responder-slip');
+          window.removeEventListener('afterprint', cleanupPrint);
+        }
+        window.addEventListener('afterprint', cleanupPrint);
         window.print();
+        setTimeout(cleanupPrint, 1200);
       });
+
+      downloadReceiptBtn.addEventListener('click', downloadReceiptFile);
 
       TF.fetchLiveFormConfig(client).then(function (cfg) {
         activeConfig = cfg;

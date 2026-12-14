@@ -1726,3 +1726,229 @@ td small {
   font-weight: 700;
   letter-spacing: 0.4px;
 }
+
+
+/* ---------- SELECTION BAR, EDIT MODAL & SEPARATE PRINT SLIPS ---------- */
+
+.bulkBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  margin-bottom: 14px;
+  border-radius: 14px;
+  background: var(--green-soft);
+  border: 1px solid #b9d9be;
+  animation: revealIn 0.16s ease;
+}
+
+.bulkBarCount {
+  font: 700 13.5px 'Plus Jakarta Sans', sans-serif;
+  color: var(--green-deep);
+}
+
+.rowCheck {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--green);
+  cursor: pointer;
+  margin: 0;
+}
+
+.subCardHeadLeft {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+
+.refChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 9999px;
+  background: #f1f5f2;
+  border: 1px solid var(--line-strong);
+  color: var(--ink);
+  font: 700 12px 'Plus Jakarta Sans', sans-serif;
+  letter-spacing: 0.6px;
+}
+
+.receiptCard {
+  margin-top: 22px;
+  padding: 22px;
+  border-radius: 16px;
+  border: 1px solid var(--line-strong);
+  background: #fafcfa;
+  text-align: left;
+  animation: revealIn 0.2s ease;
+}
+
+.receiptHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding-bottom: 14px;
+  margin-bottom: 16px;
+  border-bottom: 1.5px solid var(--line);
+}
+
+.receiptBrand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.receiptBrand img {
+  width: 44px;
+  height: 50px;
+  object-fit: contain;
+}
+
+.receiptTitle {
+  font: 800 16px 'Plus Jakarta Sans', sans-serif;
+  color: var(--ink);
+  margin: 0;
+}
+
+.receiptSub {
+  font-size: 12px;
+  color: var(--muted);
+  margin: 2px 0 0;
+}
+
+.receiptFooterNote {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line-strong);
+  font-size: 12px;
+  color: var(--muted);
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/* Dedicated Print Area (hidden on screen, shown on print) */
+#adminPrintArea {
+  display: none;
+}
+
+.printSlip {
+  background: #fff;
+  border: 1.5px solid #cbd5ce;
+  border-radius: 16px;
+  padding: 24px;
+  margin-bottom: 20px;
+  page-break-inside: avoid;
+  break-inside: avoid;
+}
+
+.printSlipBreak {
+  page-break-after: always;
+  break-after: page;
+}
+
+.printSlipGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 16px;
+}
+
+.printField {
+  padding: 8px 10px;
+  border: 1px solid #e2e8e2;
+  border-radius: 8px;
+  background: #fafcfa;
+}
+
+.printField label {
+  display: block;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.7px;
+  color: #6c747a;
+  margin-bottom: 2px;
+}
+
+.printField div {
+  font-size: 13px;
+  font-weight: 600;
+  color: #272d32;
+  word-break: break-word;
+}
+
+@media print {
+  html, body {
+    background: #fff !important;
+  }
+
+  .noPrint,
+  .adminTopbar,
+  .statsGrid,
+  .quickFilterRow,
+  .toolbar,
+  .bulkBar,
+  .tableWrap,
+  .mobileCards,
+  .stickySaveBar,
+  .modalBackdrop,
+  .progressWrap,
+  .stateActions,
+  #regForm,
+  #closedView,
+  footer {
+    display: none !important;
+  }
+
+  .shell,
+  .adminShell {
+    max-width: 100% !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  .panel,
+  .statePanelCard,
+  .receiptCard {
+    box-shadow: none !important;
+    border: 0 !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  body.printing-admin-slips .adminShell > *:not(#adminPrintArea) {
+    display: none !important;
+  }
+
+  body.printing-admin-slips #adminPrintArea {
+    display: block !important;
+  }
+
+  body.printing-responder-slip .shell > .top,
+  body.printing-responder-slip #submittedView > .stateBadge,
+  body.printing-responder-slip #submittedView > .stateHeading,
+  body.printing-responder-slip #submittedView > .stateMessage,
+  body.printing-responder-slip #submittedView > .stateSubMeta {
+    display: none !important;
+  }
+
+  body.printing-responder-slip #submittedDetailsWrap {
+    display: block !important;
+    border-top: 0 !important;
+    margin-top: 0 !important;
+    padding-top: 0 !important;
+  }
+
+  body.printing-responder-slip .receiptCard {
+    border: 1.5px solid #cbd5ce !important;
+    padding: 22px !important;
+    border-radius: 14px !important;
+  }
+}
