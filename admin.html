@@ -302,10 +302,13 @@
             <span class="fieldLabel">Email Address<b> *</b></span>
             <input id="saEmail" type="email" required placeholder="member@example.com" />
           </label>
-          <label class="field">
-            <span class="fieldLabel">Password (min 6 characters)<b> *</b></span>
-            <input id="saPassword" type="password" minlength="6" required placeholder="Set sign-in password" />
-          </label>
+          <div class="field">
+            <div class="fieldLabelRow">
+              <span class="fieldLabel">Password (min 6 characters)<b> *</b></span>
+              <button id="saGenPwdBtn" class="sameAsBtn" type="button">Generate</button>
+            </div>
+            <input id="saPassword" type="text" minlength="6" required placeholder="Set or generate sign-in password" autocomplete="new-password" />
+          </div>
           <label class="field">
             <span class="fieldLabel">Access Role<b> *</b></span>
             <select id="saRole" required>
@@ -423,6 +426,7 @@
       const saName = document.getElementById('saName');
       const saEmail = document.getElementById('saEmail');
       const saPassword = document.getElementById('saPassword');
+      const saGenPwdBtn = document.getElementById('saGenPwdBtn');
       const saRole = document.getElementById('saRole');
       const saReceptionScheduleWrap = document.getElementById('saReceptionScheduleWrap');
       const saActiveDate = document.getElementById('saActiveDate');
@@ -4704,6 +4708,173 @@
         openModal('Reception Activation Schedule', form);
       }
 
+      const recentCredentialsByUserId = new Map();
+
+      function generateSharePassword() {
+        const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789@#';
+        let out = '';
+        for (let i = 0; i < 10; i += 1) {
+          out += chars.charAt(Math.floor(Math.random() * chars.length));
+        }
+        return out;
+      }
+
+      if (saGenPwdBtn) {
+        saGenPwdBtn.addEventListener('click', function () {
+          saPassword.value = generateSharePassword();
+        });
+      }
+
+      function getAdminPortalUrl() {
+        try {
+          return window.location.href.split('#')[0].split('?')[0];
+        } catch (_e) {
+          return '';
+        }
+      }
+
+      function buildSharedCredentialsText(u, password) {
+        const roleTitle = u.role ? (u.role.charAt(0).toUpperCase() + u.role.slice(1)) : 'Viewer';
+        const lines = [
+          'Thaiba Garden Institutes - Admin Portal Access',
+          'Login Link: ' + getAdminPortalUrl(),
+          u.name ? ('Name: ' + u.name) : '',
+          'Role: ' + roleTitle
+        ];
+        if (u.role === 'reception') {
+          lines.push('Activation: ' + getReceptionStatus(u).label);
+        }
+        lines.push('Email: ' + u.email);
+        if (password) {
+          lines.push('Password: ' + password);
+        }
+        return lines.filter(Boolean).join('\n');
+      }
+
+      function openShareCredentialsModal(u) {
+        if (!isPrimaryAdmin() || !u) return;
+        const cachedPwd = recentCredentialsByUserId.get(u.id) || '';
+
+        const wrap = document.createElement('div');
+        const msgBox = document.createElement('p');
+        msgBox.className = 'hidden';
+
+        const note = document.createElement('p');
+        note.className = 'sub';
+        note.style.marginBottom = '12px';
+        note.textContent = cachedPwd
+          ? 'Copy or send these login credentials directly to ' + (u.name || u.email) + ':'
+          : 'For security, previous passwords are encrypted. Copy the login link & email below, or enter/generate a new password to reset and share full credentials.';
+
+        const pwdBox = document.createElement('div');
+        pwdBox.className = 'field';
+        pwdBox.style.marginBottom = '12px';
+        const pwdRow = document.createElement('div');
+        pwdRow.className = 'fieldLabelRow';
+        const pwdLbl = document.createElement('span');
+        pwdLbl.className = 'fieldLabel';
+        pwdLbl.textContent = cachedPwd ? 'Password (optionally set a new one)' : 'Set New Password (min 6 chars, optional)';
+        const genBtn = document.createElement('button');
+        genBtn.type = 'button';
+        genBtn.className = 'sameAsBtn';
+        genBtn.textContent = 'Generate New';
+        pwdRow.appendChild(pwdLbl);
+        pwdRow.appendChild(genBtn);
+        const pwdInp = document.createElement('input');
+        pwdInp.type = 'text';
+        pwdInp.value = cachedPwd;
+        pwdInp.placeholder = cachedPwd ? '' : 'Leave blank to copy Link + Email only, or enter new password';
+        pwdBox.appendChild(pwdRow);
+        pwdBox.appendChild(pwdInp);
+
+        const ta = document.createElement('textarea');
+        ta.className = 'control';
+        ta.readOnly = true;
+        ta.rows = 7;
+        ta.style.fontFamily = 'monospace';
+        ta.style.fontSize = '12.5px';
+        ta.style.marginBottom = '12px';
+
+        const btnRow = document.createElement('div');
+        btnRow.className = 'actions';
+        btnRow.style.justifyContent = 'flex-end';
+        btnRow.style.flexWrap = 'wrap';
+
+        const cpBtn = document.createElement('button');
+        cpBtn.type = 'button';
+        cpBtn.className = 'btn btnPrimary';
+
+        const waBtn = document.createElement('a');
+        waBtn.className = 'btn';
+        waBtn.target = '_blank';
+        waBtn.rel = 'noopener';
+        waBtn.textContent = 'Share via WhatsApp \u2197';
+
+        function syncPreview() {
+          const val = pwdInp.value.trim();
+          const txt = buildSharedCredentialsText(u, val);
+          ta.value = txt;
+          waBtn.href = 'https://wa.me/?text=' + encodeURIComponent(txt);
+          const needsSave = Boolean(val && val !== cachedPwd);
+          cpBtn.textContent = needsSave ? 'Save New Password & Copy' : 'Copy Credentials';
+        }
+
+        genBtn.addEventListener('click', function () {
+          pwdInp.value = generateSharePassword();
+          syncPreview();
+        });
+        pwdInp.addEventListener('input', syncPreview);
+
+        cpBtn.addEventListener('click', async function () {
+          setBanner(msgBox, '');
+          const nextPwd = pwdInp.value.trim();
+          if (nextPwd && nextPwd !== cachedPwd) {
+            if (nextPwd.length < 6) {
+              setBanner(msgBox, 'Password must be at least 6 characters.', 'error');
+              return;
+            }
+            cpBtn.disabled = true;
+            cpBtn.textContent = 'Updating\u2026';
+            try {
+              await callShareAccessApi('PATCH', {
+                userId: u.id,
+                role: u.role,
+                password: nextPwd
+              });
+              recentCredentialsByUserId.set(u.id, nextPwd);
+            } catch (err) {
+              setBanner(msgBox, err.message, 'error');
+              cpBtn.disabled = false;
+              syncPreview();
+              return;
+            }
+            cpBtn.disabled = false;
+          }
+
+          const txt = buildSharedCredentialsText(u, nextPwd);
+          ta.value = txt;
+          ta.select();
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            await navigator.clipboard.writeText(txt).catch(function () {});
+          }
+          cpBtn.textContent = 'Copied!';
+          setBanner(accessMsg, 'Copied login credentials for ' + u.email + '.', 'success');
+          setTimeout(function () { syncPreview(); }, 1800);
+        });
+
+        syncPreview();
+        btnRow.appendChild(waBtn);
+        btnRow.appendChild(cpBtn);
+
+        wrap.appendChild(msgBox);
+        wrap.appendChild(note);
+        wrap.appendChild(pwdBox);
+        wrap.appendChild(ta);
+        wrap.appendChild(btnRow);
+
+        openModal('Share Credentials: ' + (u.name || u.email), wrap);
+      }
+
       function renderSharedUsers(users) {
         sharedUsersList.innerHTML = '';
         if (!users || !users.length) {
@@ -4788,6 +4959,21 @@
           roleWrap.appendChild(roleSel);
           ctrls.appendChild(roleWrap);
 
+          const cpCredBtn = document.createElement('button');
+          cpCredBtn.type = 'button';
+          cpCredBtn.className = 'btn btnSm';
+          cpCredBtn.textContent = recentCredentialsByUserId.has(u.id) ? 'Copy Credentials' : 'Share Credentials';
+          cpCredBtn.addEventListener('click', function () {
+            const cached = recentCredentialsByUserId.get(u.id);
+            if (cached && navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(buildSharedCredentialsText(u, cached)).catch(function () {});
+              cpCredBtn.textContent = 'Copied!';
+              setTimeout(function () { cpCredBtn.textContent = 'Copy Credentials'; }, 1500);
+            }
+            openShareCredentialsModal(u);
+          });
+          ctrls.appendChild(cpCredBtn);
+
           if (u.role === 'reception') {
             const schBtn = document.createElement('button');
             schBtn.type = 'button';
@@ -4869,20 +5055,28 @@
 
         saSubmitBtn.disabled = true;
         saSubmitBtn.textContent = 'GRANTING ACCESS\u2026';
+        const submittedEmail = saEmail.value.trim().toLowerCase();
+        const submittedPassword = saPassword.value;
         try {
-          await callShareAccessApi('POST', {
+          const createdRes = await callShareAccessApi('POST', {
             name: saName.value.trim(),
-            email: saEmail.value.trim(),
-            password: saPassword.value,
+            email: submittedEmail,
+            password: submittedPassword,
             role: selectedRole,
             activeFrom: activeFrom || undefined,
             activeUntil: activeUntil || undefined
           });
-          setBanner(accessMsg, 'Access granted to ' + saEmail.value.trim() + ' as ' + selectedRole + '.', 'success');
+          if (createdRes && createdRes.user && createdRes.user.id) {
+            recentCredentialsByUserId.set(createdRes.user.id, submittedPassword);
+          }
+          setBanner(accessMsg, 'Access granted to ' + submittedEmail + ' as ' + selectedRole + '.', 'success');
           shareAccessForm.reset();
           saRole.value = 'viewer';
           syncShareRoleScheduleUi();
           loadSharedUsers();
+          if (createdRes && createdRes.user) {
+            openShareCredentialsModal(createdRes.user);
+          }
         } catch (err) {
           setBanner(accessMsg, err.message, 'error');
         } finally {
