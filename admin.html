@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Thaiba | Admin Studio</title>
+  <link rel="icon" type="image/png" href="thaiba-logo.png" />
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="custom-pickers.css" />
 </head>
@@ -15,8 +16,15 @@
   <main id="loginView" class="adminShell hidden">
     <a class="backLink" href="./">&larr; Go to Registration Portal</a>
     <form id="loginForm" class="login panel">
-      <p class="eyebrow">RESTRICTED ACCESS</p>
-      <h1>Admin sign in</h1>
+      <div style="display: flex; align-items: center; gap: 14px; margin-bottom: 18px;">
+        <div class="brandmark" style="width: 56px; height: 64px;">
+          <img class="brandLogoImg" src="thaiba-logo.png" alt="Thaiba Garden Institutes" />
+        </div>
+        <div>
+          <p class="eyebrow" style="margin-bottom: 4px;">RESTRICTED ACCESS</p>
+          <h1 style="margin: 0;">Admin sign in</h1>
+        </div>
+      </div>
       <label class="field">
         <span class="fieldLabel">Email</span>
         <input id="emailInput" type="email" autocomplete="email" required />
@@ -33,7 +41,9 @@
   <main id="dashView" class="adminShell hidden">
     <header class="adminTopbar">
       <div class="adminBrand">
-        <div id="adminBrandmark" class="brandmark">T</div>
+        <div id="adminBrandmark" class="brandmark">
+          <img class="brandLogoImg" src="thaiba-logo.png" alt="Thaiba Garden Institutes" />
+        </div>
         <div>
           <p class="eyebrow">THAIBA &bull; ADMIN STUDIO</p>
           <h1>Portal Management</h1>
@@ -760,7 +770,11 @@
 
         refreshBtn.disabled = false;
         liveConfig = cfg;
-        adminBrandmark.textContent = liveConfig.branding.brandmark || 'T';
+        if (liveConfig.branding.brandmark && liveConfig.branding.brandmark !== 'T') {
+          adminBrandmark.textContent = liveConfig.branding.brandmark;
+        } else if (!adminBrandmark.querySelector('img')) {
+          adminBrandmark.innerHTML = '<img class="brandLogoImg" src="thaiba-logo.png" alt="Thaiba Garden Institutes" />';
+        }
 
         if (!isDirty) {
           draftConfig = TF.clone(liveConfig);
@@ -1913,7 +1927,11 @@
 
         liveConfig = TF.clone(clean);
         draftConfig = TF.clone(clean);
-        adminBrandmark.textContent = liveConfig.branding.brandmark || 'T';
+        if (liveConfig.branding.brandmark && liveConfig.branding.brandmark !== 'T') {
+          adminBrandmark.textContent = liveConfig.branding.brandmark;
+        } else if (!adminBrandmark.querySelector('img')) {
+          adminBrandmark.innerHTML = '<img class="brandLogoImg" src="thaiba-logo.png" alt="Thaiba Garden Institutes" />';
+        }
         markDirty(false, 'Published to live public form');
         setBanner(builderMsg, 'Form configuration saved and published to the public form.', 'success');
         populateFilterDropdown();

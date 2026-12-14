@@ -1,29 +1,31 @@
 ﻿@import url('https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap');
 
 :root {
-  --ink: #13221c;
-  --ink-soft: #3a4c44;
-  --muted: #687870;
-  --green: #144d3a;
-  --green-deep: #0c3527;
-  --green-soft: #eef5f1;
-  --green-tint: rgba(20, 77, 58, 0.08);
-  --accent: #227a5b;
-  --line: #e2e9e4;
-  --line-strong: #cdd8d1;
-  --paper: #f3f6f3;
+  --ink: #272d32;
+  --ink-soft: #4f565c;
+  --muted: #6c747a;
+  --green: #42a255;
+  --green-deep: #2a783a;
+  --green-soft: #eef7ef;
+  --green-tint: rgba(66, 162, 85, 0.1);
+  --accent: #84c87b;
+  --lime: #afd37b;
+  --sun: #e3e778;
+  --line: #e2e8e2;
+  --line-strong: #cdd7ce;
+  --paper: #f6f8f5;
   --card: #ffffff;
   --danger: #b43c2c;
   --danger-bg: #fff1ee;
-  --success: #1b653c;
-  --success-bg: #ebf8f0;
+  --success: #2a783a;
+  --success-bg: #eef7ef;
   --warn-bg: #fef7e8;
   --warn-ink: #8a5600;
   --radius-lg: 20px;
   --radius-md: 12px;
   --radius-sm: 9px;
-  --shadow-card: 0 18px 45px -18px rgba(13, 44, 33, 0.14), 0 2px 8px rgba(13, 44, 33, 0.04);
-  --shadow-sm: 0 4px 14px rgba(13, 44, 33, 0.06);
+  --shadow-card: 0 18px 45px -18px rgba(39, 45, 50, 0.14), 0 2px 8px rgba(39, 45, 50, 0.04);
+  --shadow-sm: 0 4px 14px rgba(39, 45, 50, 0.06);
 }
 
 * {
@@ -36,8 +38,9 @@ html, body {
   padding: 0;
   overflow-x: hidden;
   background:
-    radial-gradient(900px 420px at 10% -5%, rgba(20, 77, 58, 0.07), transparent 60%),
-    radial-gradient(700px 380px at 95% 0%, rgba(34, 122, 91, 0.06), transparent 55%),
+    radial-gradient(920px 440px at 8% -6%, rgba(175, 211, 123, 0.18), transparent 62%),
+    radial-gradient(760px 400px at 94% -4%, rgba(66, 162, 85, 0.11), transparent 58%),
+    radial-gradient(500px 280px at 50% -8%, rgba(227, 231, 120, 0.14), transparent 60%),
     var(--paper);
   color: var(--ink);
   font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
@@ -68,16 +71,26 @@ button, input, select, textarea {
 }
 
 .brandmark {
-  width: 56px;
-  height: 56px;
+  width: 68px;
+  height: 76px;
+  padding: 7px;
   flex-shrink: 0;
-  border-radius: 16px;
-  background: linear-gradient(145deg, var(--green), var(--green-deep));
-  color: #fff;
-  display: grid;
-  place-items: center;
-  font: 800 25px 'Plus Jakarta Sans', sans-serif;
-  box-shadow: 0 10px 24px -8px rgba(12, 53, 39, 0.45);
+  border-radius: 18px;
+  background: #ffffff;
+  border: 1px solid #dde7de;
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font: 800 24px 'Plus Jakarta Sans', sans-serif;
+  box-shadow: 0 12px 28px -12px rgba(79, 86, 92, 0.28), 0 2px 6px rgba(66, 162, 85, 0.08);
+}
+
+.brandLogoImg {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
 }
 
 .topCopy {
@@ -90,7 +103,7 @@ button, input, select, textarea {
   font-weight: 700;
   letter-spacing: 1.7px;
   text-transform: uppercase;
-  color: #5b7569;
+  color: #42a255;
   margin: 0 0 6px;
 }
 
@@ -468,10 +481,11 @@ footer {
 }
 
 .adminBrand .brandmark {
-  width: 42px;
-  height: 42px;
-  border-radius: 12px;
-  font-size: 19px;
+  width: 48px;
+  height: 52px;
+  padding: 5px;
+  border-radius: 13px;
+  font-size: 18px;
 }
 
 .adminBrand h1 {
@@ -1204,10 +1218,10 @@ td small {
 }
 
 .sameAsBtn.active {
-  background: linear-gradient(135deg, #10b981, #059669);
+  background: linear-gradient(135deg, var(--green), var(--green-deep));
   border-color: transparent;
   color: #fff;
-  box-shadow: 0 4px 12px -4px rgba(16, 185, 129, 0.55);
+  box-shadow: 0 4px 12px -4px rgba(66, 162, 85, 0.55);
 }
 
 .sameAsBtn.active::before {
@@ -1358,9 +1372,9 @@ td small {
 }
 
 .successBadge {
-  background: linear-gradient(145deg, #10b981, #059669);
+  background: linear-gradient(145deg, var(--green), var(--green-deep));
   color: #fff;
-  box-shadow: 0 14px 28px -10px rgba(16, 185, 129, 0.6);
+  box-shadow: 0 14px 28px -10px rgba(66, 162, 85, 0.6);
 }
 
 .closedBadge {

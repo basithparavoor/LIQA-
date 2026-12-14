@@ -1,14 +1,14 @@
 :root {
-  --festos-primary: #10b981;
-  --festos-primary-dark: #059669;
-  --festos-primary-light: #ecfdf5;
+  --festos-primary: #42a255;
+  --festos-primary-dark: #2a783a;
+  --festos-primary-light: #eef7ef;
   --festos-surface: #ffffff;
-  --festos-surface-alt: #f8fafc;
-  --festos-border: #e2e8f0;
-  --festos-border-strong: #cbd5e1;
-  --festos-ink: #0f172a;
-  --festos-muted: #64748b;
-  --festos-shadow: 0 24px 60px -12px rgba(15, 23, 42, 0.28), 0 8px 24px -6px rgba(15, 23, 42, 0.12);
+  --festos-surface-alt: #f6f8f5;
+  --festos-border: #e2e8e2;
+  --festos-border-strong: #cdd7ce;
+  --festos-ink: #272d32;
+  --festos-muted: #4f565c;
+  --festos-shadow: 0 24px 60px -12px rgba(39, 45, 50, 0.25), 0 8px 24px -6px rgba(39, 45, 50, 0.1);
 }
 
 /* ---------- PILL TRIGGERS & INPUTS ---------- */

@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Thaiba | Registration Portal</title>
+  <link rel="icon" type="image/png" href="thaiba-logo.png" />
   <meta name="description" content="Institutional visit and accommodation data collection" />
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="custom-pickers.css" />
@@ -11,7 +12,9 @@
 <body>
   <main class="shell">
     <header class="top">
-      <div id="brandmark" class="brandmark">T</div>
+      <div id="brandmark" class="brandmark">
+        <img class="brandLogoImg" src="thaiba-logo.png" alt="Thaiba Garden Institutes" />
+      </div>
       <div class="topCopy">
         <p id="eyebrow" class="eyebrow">THAIBA GARDEN GROUP OF INSTITUTIONS</p>
         <h1 id="formTitle">Liqa' Programme &amp; Visit Registration</h1>
@@ -131,7 +134,11 @@
       }
 
       function applyBranding(b) {
-        brandmarkEl.textContent = b.brandmark || 'T';
+        if (b.brandmark && b.brandmark !== 'T') {
+          brandmarkEl.textContent = b.brandmark;
+        } else if (!brandmarkEl.querySelector('img')) {
+          brandmarkEl.innerHTML = '<img class="brandLogoImg" src="thaiba-logo.png" alt="Thaiba Garden Institutes" />';
+        }
         eyebrowEl.textContent = b.eyebrow || '';
         eyebrowEl.classList.toggle('hidden', !b.eyebrow);
         titleEl.textContent = b.title || 'Registration';
