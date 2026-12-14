@@ -596,3 +596,179 @@ begin
     execute 'alter publication supabase_realtime add table public.live_form_drafts';
   end if;
 end $$;
+
+-- 5. Portal Team Live Presence & Activity History (visible to primary Admin only)
+create table if not exists public.portal_presence (
+  user_id uuid primary key,
+  email text not null,
+  name text,
+  role text not null,
+  is_online boolean not null default false,
+  last_login_at timestamptz,
+  last_logout_at timestamptz,
+  last_seen_at timestamptz not null default now(),
+  current_view text
+);
+
+alter table public.portal_presence enable row level security;
+grant select on table public.portal_presence to authenticated;
+
+drop policy if exists "Primary admin can view portal presence" on public.portal_presence;
+create policy "Primary admin can view portal presence"
+  on public.portal_presence for select to authenticated
+  using ((auth.jwt() -> 'app_metadata' ->> 'role') = 'admin');
+
+create table if not exists public.portal_activity_logs (
+  id uuid primary key default gen_random_uuid(),
+  created_at timestamptz not null default now(),
+  user_id uuid,
+  email text not null,
+  name text,
+  role text not null,
+  event_type text not null,
+  details text,
+  meta jsonb not null default '{}'::jsonb
+);
+
+alter table public.portal_activity_logs enable row level security;
+grant select, delete on table public.portal_activity_logs to authenticated;
+
+drop policy if exists "Primary admin can view activity logs" on public.portal_activity_logs;
+create policy "Primary admin can view activity logs"
+  on public.portal_activity_logs for select to authenticated
+  using ((auth.jwt() -> 'app_metadata' ->> 'role') = 'admin');
+
+drop policy if exists "Primary admin can delete activity logs" on public.portal_activity_logs;
+create policy "Primary admin can delete activity logs"
+  on public.portal_activity_logs for delete to authenticated
+  using ((auth.jwt() -> 'app_metadata' ->> 'role') = 'admin');
+
+create index if not exists portal_activity_logs_created_idx on public.portal_activity_logs (created_at desc);
+
+create or replace function public.portal_report_presence(
+  p_event text default 'heartbeat',
+  p_current_view text default null,
+  p_details text default null
+)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  uid uuid;
+  u_email text;
+  u_name text;
+  u_role text;
+  ev text;
+begin
+  uid := auth.uid();
+  u_email := coalesce(nullif(auth.jwt() ->> 'email', ''), 'unknown');
+  u_name := nullif(trim(coalesce(auth.jwt() -> 'user_metadata' ->> 'name', '')), '');
+  u_role := lower(coalesce(auth.jwt() -> 'app_metadata' ->> 'role', ''));
+
+  if uid is null or u_role not in ('admin', 'editor', 'viewer', 'reception') then
+    return;
+  end if;
+
+  ev := lower(coalesce(trim(p_event), 'heartbeat'));
+
+  insert into public.portal_presence (
+    user_id, email, name, role, is_online,
+    last_login_at, last_logout_at, last_seen_at, current_view
+  )
+  values (
+    uid, u_email, u_name, u_role,
+    case when ev in ('logout', 'offline') then false else true end,
+    case when ev = 'login' then now() else now() end,
+    case when ev = 'logout' then now() else null end,
+    now(),
+    nullif(trim(p_current_view), '')
+  )
+  on conflict (user_id) do update
+  set
+    email = excluded.email,
+    name = coalesce(excluded.name, public.portal_presence.name),
+    role = excluded.role,
+    is_online = case when ev in ('logout', 'offline') then false else true end,
+    last_login_at = case
+      when ev = 'login' then now()
+      else coalesce(public.portal_presence.last_login_at, now())
+    end,
+    last_logout_at = case
+      when ev = 'logout' then now()
+      else public.portal_presence.last_logout_at
+    end,
+    last_seen_at = now(),
+    current_view = coalesce(nullif(trim(p_current_view), ''), public.portal_presence.current_view);
+
+  if ev in ('login', 'logout') then
+    insert into public.portal_activity_logs (user_id, email, name, role, event_type, details)
+    values (
+      uid, u_email, u_name, u_role, ev,
+      coalesce(nullif(trim(p_details), ''), case when ev = 'login' then 'Signed in to portal' else 'Signed out of portal' end)
+    );
+  end if;
+end;
+$$;
+
+create or replace function public.portal_log_activity(
+  p_event_type text,
+  p_details text default null,
+  p_meta jsonb default '{}'::jsonb
+)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  uid uuid;
+  u_email text;
+  u_name text;
+  u_role text;
+begin
+  uid := auth.uid();
+  u_email := coalesce(nullif(auth.jwt() ->> 'email', ''), 'unknown');
+  u_name := nullif(trim(coalesce(auth.jwt() -> 'user_metadata' ->> 'name', '')), '');
+  u_role := lower(coalesce(auth.jwt() -> 'app_metadata' ->> 'role', ''));
+
+  if uid is null or u_role not in ('admin', 'editor', 'viewer', 'reception') then
+    return;
+  end if;
+
+  update public.portal_presence
+  set last_seen_at = now(), is_online = true
+  where user_id = uid;
+
+  insert into public.portal_activity_logs (user_id, email, name, role, event_type, details, meta)
+  values (
+    uid, u_email, u_name, u_role,
+    coalesce(nullif(trim(p_event_type), ''), 'action'),
+    nullif(trim(p_details), ''),
+    coalesce(p_meta, '{}'::jsonb)
+  );
+end;
+$$;
+
+grant execute on function public.portal_report_presence(text, text, text) to authenticated;
+grant execute on function public.portal_log_activity(text, text, jsonb) to authenticated;
+
+alter table public.portal_presence replica identity full;
+alter table public.portal_activity_logs replica identity full;
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'portal_presence'
+  ) then
+    execute 'alter publication supabase_realtime add table public.portal_presence';
+  end if;
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'portal_activity_logs'
+  ) then
+    execute 'alter publication supabase_realtime add table public.portal_activity_logs';
+  end if;
+end $$;

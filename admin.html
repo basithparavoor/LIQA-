@@ -54,6 +54,7 @@
         <button id="tabRegBtn" class="tabBtn active" type="button">Registrations</button>
         <button id="tabBuilderBtn" class="tabBtn hidden" type="button">Form Customizer <span id="dirtyDot" class="hidden">&bull;</span></button>
         <button id="tabAccessBtn" class="tabBtn hidden" type="button">Share Access</button>
+        <button id="tabActivityBtn" class="tabBtn hidden" type="button">Live Team &amp; History</button>
       </div>
 
       <div class="actions">
@@ -359,6 +360,65 @@
       </div>
     </section>
 
+    <!-- TAB 4: LIVE TEAM PRESENCE & ACTIVITY HISTORY (PRIMARY ADMIN ONLY) -->
+    <section id="activityPanel" class="hidden">
+      <p id="activityMsg" class="hidden"></p>
+
+      <div class="statsGrid" style="margin-bottom: 16px;">
+        <div class="statCard liveStatCard">
+          <div class="statLabel">Live Online Now</div>
+          <div id="actOnlineCount" class="statValue">0</div>
+          <div id="actOnlineSub" class="statSub">Admins &amp; team active now</div>
+        </div>
+        <div class="statCard">
+          <div class="statLabel">Tracked Accounts</div>
+          <div id="actTotalAccounts" class="statValue">0</div>
+          <div class="statSub">Admin, Editor, Viewer &amp; Reception</div>
+        </div>
+        <div class="statCard">
+          <div class="statLabel">History Events</div>
+          <div id="actLogsCount" class="statValue">0</div>
+          <div id="actLogsSub" class="statSub">Logins, logouts, check-ins &amp; edits</div>
+        </div>
+      </div>
+
+      <div class="builderCard" style="margin-bottom: 18px;">
+        <div class="sectionCardTopBar" style="margin-bottom: 14px;">
+          <div>
+            <h2 style="margin: 0;">Live Admins &amp; Team Users</h2>
+            <p class="sub" style="margin: 4px 0 0;">Live online status, current screen, last login, last logout, and last active time.</p>
+          </div>
+          <button id="actRefreshBtn" class="btn btnSm" type="button">Refresh Live</button>
+        </div>
+        <div id="presenceList" class="presenceGrid">
+          <p class="empty">Loading live team presence&hellip;</p>
+        </div>
+      </div>
+
+      <div class="builderCard">
+        <div class="sectionCardTopBar" style="margin-bottom: 14px; flex-wrap: wrap; gap: 10px;">
+          <div>
+            <h2 style="margin: 0;">Login, Logout &amp; Action History</h2>
+            <p class="sub" style="margin: 4px 0 0;">Real-time audit trail of portal logins, logouts, QR check-ins, edits, and publishing.</p>
+          </div>
+          <div class="actions" style="flex-wrap: wrap;">
+            <input id="actSearchInput" class="search" style="min-width: 210px;" placeholder="Filter by email, name, action&hellip;" />
+            <select id="actTypeFilter" class="control">
+              <option value="all">All Events</option>
+              <option value="auth">Logins &amp; Logouts</option>
+              <option value="checkin">QR Check-Ins</option>
+              <option value="edits">Edits &amp; Deletes</option>
+              <option value="config">Form &amp; Access</option>
+            </select>
+            <button id="actClearHistoryBtn" class="btn btnSm btnDanger" type="button">Clear History</button>
+          </div>
+        </div>
+        <div id="activityLogList" class="activityLogList">
+          <p class="empty">Loading activity history&hellip;</p>
+        </div>
+      </div>
+    </section>
+
     <div id="adminPrintArea" aria-hidden="true"></div>
   </main>
 
@@ -414,12 +474,26 @@
       const tabRegBtn = document.getElementById('tabRegBtn');
       const tabBuilderBtn = document.getElementById('tabBuilderBtn');
       const tabAccessBtn = document.getElementById('tabAccessBtn');
+      const tabActivityBtn = document.getElementById('tabActivityBtn');
       const currentRoleBadge = document.getElementById('currentRoleBadge');
       const dirtyDot = document.getElementById('dirtyDot');
       const signOutBtn = document.getElementById('signOutBtn');
       const regPanel = document.getElementById('regPanel');
       const builderPanel = document.getElementById('builderPanel');
       const accessPanel = document.getElementById('accessPanel');
+      const activityPanel = document.getElementById('activityPanel');
+      const activityMsg = document.getElementById('activityMsg');
+      const actOnlineCount = document.getElementById('actOnlineCount');
+      const actOnlineSub = document.getElementById('actOnlineSub');
+      const actTotalAccounts = document.getElementById('actTotalAccounts');
+      const actLogsCount = document.getElementById('actLogsCount');
+      const actLogsSub = document.getElementById('actLogsSub');
+      const actRefreshBtn = document.getElementById('actRefreshBtn');
+      const actSearchInput = document.getElementById('actSearchInput');
+      const actTypeFilter = document.getElementById('actTypeFilter');
+      const actClearHistoryBtn = document.getElementById('actClearHistoryBtn');
+      const presenceList = document.getElementById('presenceList');
+      const activityLogList = document.getElementById('activityLogList');
 
       const accessMsg = document.getElementById('accessMsg');
       const shareAccessForm = document.getElementById('shareAccessForm');
@@ -552,9 +626,16 @@
       let isDirty = false;
       let rows = [];
       let liveDrafts = [];
+      let portalPresenceList = [];
+      let portalActivityLogs = [];
+      let sharedUsersSnapshot = [];
       let activeTab = 'reg';
       let currentRole = 'viewer';
       let currentUserEmail = '';
+      let currentUserId = '';
+      let currentAccessToken = '';
+      let presenceHeartbeatTimer = null;
+      let presenceBoundLifecycle = false;
       let quickFilter = 'all';
       let draftFilterMode = 'with_data';
       let liveMonitorCollapsed = false;
@@ -594,18 +675,25 @@
 
       function switchTab(tab) {
         if (tab === 'builder' && !canEditPortal()) tab = 'reg';
-        if (tab === 'access' && !isPrimaryAdmin()) tab = 'reg';
+        if ((tab === 'access' || tab === 'activity') && !isPrimaryAdmin()) tab = 'reg';
         activeTab = tab;
         tabRegBtn.classList.toggle('active', tab === 'reg');
         tabBuilderBtn.classList.toggle('active', tab === 'builder');
         tabAccessBtn.classList.toggle('active', tab === 'access');
+        tabActivityBtn.classList.toggle('active', tab === 'activity');
         regPanel.classList.toggle('hidden', tab !== 'reg');
         builderPanel.classList.toggle('hidden', tab !== 'builder');
         accessPanel.classList.toggle('hidden', tab !== 'access');
+        activityPanel.classList.toggle('hidden', tab !== 'activity');
+        reportPortalPresence('heartbeat', getPortalViewLabel());
         if (tab === 'access' && isPrimaryAdmin()) {
           if (window.festosEnhanceSelects) window.festosEnhanceSelects(accessPanel);
           if (window.festosEnhanceSingleSelect) window.festosEnhanceSingleSelect(saRole);
           loadSharedUsers();
+        }
+        if (tab === 'activity' && isPrimaryAdmin()) {
+          if (window.festosEnhanceSelects) window.festosEnhanceSelects(activityPanel);
+          loadActivityAndPresence();
         }
       }
 
@@ -1084,6 +1172,12 @@
             }
           }
           renderRegistrations();
+          if (updated.length) {
+            const names = updated.slice(0, 3).map(function (u) {
+              return getRowValue(u, 'full_name') || (u.meta && u.meta.refCode) || 'Guest';
+            }).join(', ') + (updated.length > 3 ? (' +' + (updated.length - 3) + ' more') : '');
+            logPortalActivity(checkInState ? 'check_in' : 'undo_check_in', (checkInState ? 'Checked in ' : 'Removed check-in for ') + names);
+          }
           setBanner(
             dashMsg,
             (checkInState ? 'Checked in ' : 'Removed check-in for ') + updated.length + ' registration(s).',
@@ -1924,6 +2018,7 @@
           if (idx >= 0 && res.data) rows[idx] = res.data;
           closeModal();
           renderRegistrations();
+          logPortalActivity('edit_registration', 'Edited registration: ' + (getRowValue(res.data || row, 'full_name') || (row.meta && row.meta.refCode) || row.id));
           setBanner(dashMsg, 'Registration updated successfully.', 'success');
         });
 
@@ -2220,6 +2315,7 @@
             }
             closeModal();
             renderRegistrations();
+            logPortalActivity('bulk_edit', 'Bulk updated "' + f.label + '" across ' + selected.length + ' registration(s)');
             setBanner(dashMsg, 'Updated "' + f.label + '" on ' + selected.length + ' registration(s).', 'success');
           } catch (err) {
             setBanner(msgBox, 'Bulk update failed: ' + err.message, 'error');
@@ -2291,6 +2387,7 @@
         }
         rows = rows.filter(function (r) { return r.id !== row.id; });
         renderRegistrations();
+        logPortalActivity('delete_registration', 'Deleted registration: ' + (getRowValue(row, 'full_name') || (row.meta && row.meta.refCode) || row.id));
       }
 
       function renderQuickFilterChips() {
@@ -3282,15 +3379,45 @@
                 modalBody.appendChild(renderLiveDraftModalBody(oldItem || payload.old, 'This visitor just submitted their registration (moved to Completed Registrations) or cleared the draft.'));
               }
             }
-          })
-          .subscribe(function (status) {
-            realtimeConnected = status === 'SUBSCRIBED';
-            updateLiveSyncBadge();
           });
 
+        if (isPrimaryAdmin()) {
+          realtimeChannel
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'portal_presence' }, function (payload) {
+              if ((payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') && payload.new) {
+                const idx = portalPresenceList.findIndex(function (p) { return p.user_id === payload.new.user_id; });
+                if (idx >= 0) portalPresenceList[idx] = payload.new;
+                else portalPresenceList.unshift(payload.new);
+                renderActivityPanel();
+                if (activeTab === 'access') renderSharedUsers(sharedUsersSnapshot);
+              } else if (payload.eventType === 'DELETE' && payload.old) {
+                portalPresenceList = portalPresenceList.filter(function (p) { return p.user_id !== payload.old.user_id; });
+                renderActivityPanel();
+              }
+            })
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'portal_activity_logs' }, function (payload) {
+              if (payload.eventType === 'INSERT' && payload.new) {
+                if (!portalActivityLogs.some(function (x) { return x.id === payload.new.id; })) {
+                  portalActivityLogs.unshift(payload.new);
+                  if (portalActivityLogs.length > 250) portalActivityLogs.length = 250;
+                  renderActivityPanel();
+                }
+              } else if (payload.eventType === 'DELETE' && payload.old) {
+                portalActivityLogs = portalActivityLogs.filter(function (x) { return x.id !== payload.old.id; });
+                renderActivityPanel();
+              }
+            });
+        }
+
+        realtimeChannel.subscribe(function (status) {
+          realtimeConnected = status === 'SUBSCRIBED';
+          updateLiveSyncBadge();
+        });
+
         liveUiTicker = setInterval(function () {
-          if (dashView.classList.contains('hidden') || currentRole === 'reception') return;
-          renderLiveDrafts();
+          if (dashView.classList.contains('hidden')) return;
+          if (currentRole !== 'reception') renderLiveDrafts();
+          if (isPrimaryAdmin() && activeTab === 'activity') renderActivityPanel();
         }, 10000);
 
         liveFallbackPoll = setInterval(function () {
@@ -4522,6 +4649,7 @@
         }
         markDirty(false, 'Published to live public form');
         setBanner(builderMsg, 'Form configuration saved and published to the public form.', 'success');
+        logPortalActivity('publish_form', 'Published live form configuration update');
         populateFilterDropdown();
         renderRegistrations();
       }
@@ -4897,13 +5025,18 @@
       }
 
       function renderSharedUsers(users) {
+        sharedUsersSnapshot = Array.isArray(users) ? users.slice() : [];
         sharedUsersList.innerHTML = '';
         if (!users || !users.length) {
           sharedUsersList.innerHTML = '<p class="empty">No shared Editor, Viewer, or Reception accounts yet.</p>';
           return;
         }
 
+        const presById = new Map(portalPresenceList.map(function (p) { return [p.user_id, p]; }));
+
         users.forEach(function (u) {
+          const pres = presById.get(u.id);
+          const isOnline = isPortalUserOnlineNow(pres);
           const row = document.createElement('div');
           row.className = 'accessUserRow';
 
@@ -4920,8 +5053,12 @@
 
           const sub = document.createElement('div');
           sub.className = 'accessUserSub';
+          const lastLoginRef = (pres && pres.last_login_at) || u.last_sign_in_at;
           let subText = 'Added ' + new Date(u.created_at).toLocaleDateString()
-            + (u.last_sign_in_at ? (' \u00b7 Last sign in ' + new Date(u.last_sign_in_at).toLocaleDateString()) : ' \u00b7 Never signed in');
+            + (lastLoginRef ? (' \u00b7 Last login ' + new Date(lastLoginRef).toLocaleString()) : ' \u00b7 Never signed in');
+          if (pres && pres.last_logout_at) {
+            subText += ' \u00b7 Last logout ' + new Date(pres.last_logout_at).toLocaleString();
+          }
           if (u.role === 'reception') {
             const st = getReceptionStatus(u);
             subText += ' \u00b7 ' + st.label;
@@ -4932,14 +5069,22 @@
           if (u.name) meta.appendChild(em);
           meta.appendChild(sub);
 
-          if (u.role === 'reception') {
-            const st = getReceptionStatus(u);
+          if (isOnline || u.role === 'reception') {
             const pillRow = document.createElement('div');
             pillRow.className = 'cellBadges';
-            const pill = document.createElement('span');
-            pill.className = 'statusPill ' + (st.active ? 'yes' : 'no');
-            pill.textContent = st.active ? 'Reception Active Now' : (st.state === 'expired' ? 'Expired' : 'Scheduled Activation');
-            pillRow.appendChild(pill);
+            if (isOnline) {
+              const op = document.createElement('span');
+              op.className = 'liveBadgeNow';
+              op.innerHTML = '<span class="livePulseDot"></span> LIVE NOW' + (pres && pres.current_view ? (' (' + pres.current_view + ')') : '');
+              pillRow.appendChild(op);
+            }
+            if (u.role === 'reception') {
+              const st = getReceptionStatus(u);
+              const pill = document.createElement('span');
+              pill.className = 'statusPill ' + (st.active ? 'yes' : 'no');
+              pill.textContent = st.active ? 'Reception Active Now' : (st.state === 'expired' ? 'Expired' : 'Scheduled Activation');
+              pillRow.appendChild(pill);
+            }
             meta.appendChild(pillRow);
           }
 
@@ -5091,6 +5236,7 @@
             recentCredentialsByUserId.set(createdRes.user.id, submittedPassword);
           }
           setBanner(accessMsg, 'Access granted to ' + submittedEmail + ' as ' + selectedRole + '.', 'success');
+          logPortalActivity('share_access', 'Granted ' + selectedRole + ' access to ' + submittedEmail);
           shareAccessForm.reset();
           saRole.value = 'viewer';
           syncShareRoleScheduleUi();
@@ -5108,11 +5254,342 @@
 
       saRefreshBtn.addEventListener('click', loadSharedUsers);
 
+      /* ---------- LIVE TEAM PRESENCE & ACTIVITY HISTORY ---------- */
+
+      function getPortalViewLabel() {
+        if (activeTab === 'builder') return 'Form Customizer';
+        if (activeTab === 'access') return 'Share Access';
+        if (activeTab === 'activity') return 'Live Team & History';
+        return currentRole === 'reception' ? 'Reception Desk' : 'Registrations';
+      }
+
+      function isPortalUserOnlineNow(p) {
+        if (!p || !p.is_online) return false;
+        const ts = new Date(p.last_seen_at || p.last_login_at).getTime();
+        return Number.isFinite(ts) && (Date.now() - ts) < 65000;
+      }
+
+      async function reportPortalPresence(eventName, viewLabel, details) {
+        if (!client || !currentUserId) return;
+        try {
+          await client.rpc('portal_report_presence', {
+            p_event: eventName || 'heartbeat',
+            p_current_view: viewLabel || getPortalViewLabel(),
+            p_details: details || null
+          });
+        } catch (_e) {}
+      }
+
+      function sendPortalPresenceKeepalive(eventName) {
+        if (!currentUserId || !currentAccessToken) return;
+        const cfg = window.THAIBA_SUPABASE_CONFIG;
+        if (!cfg || !cfg.url || !cfg.anonKey || typeof fetch !== 'function') return;
+        try {
+          fetch(cfg.url.replace(/\/+$/, '') + '/rest/v1/rpc/portal_report_presence', {
+            method: 'POST',
+            keepalive: true,
+            headers: {
+              'Content-Type': 'application/json',
+              'apikey': cfg.anonKey,
+              'Authorization': 'Bearer ' + currentAccessToken
+            },
+            body: JSON.stringify({
+              p_event: eventName || 'offline',
+              p_current_view: getPortalViewLabel()
+            })
+          }).catch(function () {});
+        } catch (_e) {}
+      }
+
+      function logPortalActivity(eventType, details, meta) {
+        if (!client || !currentUserId) return;
+        client.rpc('portal_log_activity', {
+          p_event_type: eventType,
+          p_details: details || null,
+          p_meta: meta || {}
+        }).then(function () {}, function () {});
+      }
+
+      function stopPresenceHeartbeat() {
+        if (presenceHeartbeatTimer) {
+          clearInterval(presenceHeartbeatTimer);
+          presenceHeartbeatTimer = null;
+        }
+      }
+
+      function startPresenceHeartbeat() {
+        stopPresenceHeartbeat();
+        presenceHeartbeatTimer = setInterval(function () {
+          if (document.visibilityState === 'visible' && currentUserId) {
+            reportPortalPresence('heartbeat', getPortalViewLabel());
+          }
+        }, 25000);
+
+        if (!presenceBoundLifecycle) {
+          presenceBoundLifecycle = true;
+          document.addEventListener('visibilitychange', function () {
+            if (!currentUserId) return;
+            if (document.visibilityState === 'hidden') {
+              sendPortalPresenceKeepalive('offline');
+            } else {
+              reportPortalPresence('heartbeat', getPortalViewLabel());
+            }
+          });
+          window.addEventListener('pagehide', function () {
+            if (!currentUserId) return;
+            sendPortalPresenceKeepalive('offline');
+          });
+        }
+      }
+
+      function getEventBadgeClass(evType) {
+        const t = String(evType || '').toLowerCase();
+        if (t === 'login') return 'login';
+        if (t === 'logout') return 'logout';
+        if (t === 'check_in' || t === 'undo_check_in') return 'checkin';
+        if (t === 'edit_registration' || t === 'bulk_edit') return 'edit';
+        if (t === 'delete_registration') return 'delete';
+        return 'other';
+      }
+
+      function formatEventLabel(evType) {
+        const map = {
+          login: 'Login',
+          logout: 'Logout',
+          check_in: 'Check In',
+          undo_check_in: 'Undo Check-In',
+          edit_registration: 'Edit',
+          bulk_edit: 'Bulk Edit',
+          delete_registration: 'Delete',
+          publish_form: 'Publish Form',
+          share_access: 'Share Access'
+        };
+        return map[evType] || String(evType || 'Action').replaceAll('_', ' ');
+      }
+
+      function renderActivityPanel() {
+        if (!isPrimaryAdmin()) return;
+
+        // Merge live presence rows with any shared users who haven't signed in yet
+        const mergedMap = new Map();
+        sharedUsersSnapshot.forEach(function (u) {
+          mergedMap.set(u.id, {
+            user_id: u.id,
+            email: u.email,
+            name: u.name || '',
+            role: u.role || 'viewer',
+            is_online: false,
+            last_login_at: u.last_sign_in_at || null,
+            last_logout_at: null,
+            last_seen_at: u.last_sign_in_at || u.created_at,
+            current_view: ''
+          });
+        });
+        portalPresenceList.forEach(function (p) {
+          const prev = mergedMap.get(p.user_id) || {};
+          mergedMap.set(p.user_id, Object.assign({}, prev, p));
+        });
+
+        const mergedUsers = Array.from(mergedMap.values()).sort(function (a, b) {
+          const aOn = isPortalUserOnlineNow(a) ? 1 : 0;
+          const bOn = isPortalUserOnlineNow(b) ? 1 : 0;
+          if (aOn !== bOn) return bOn - aOn;
+          return new Date(b.last_seen_at || b.last_login_at || 0).getTime() - new Date(a.last_seen_at || a.last_login_at || 0).getTime();
+        });
+
+        const onlineCount = mergedUsers.filter(isPortalUserOnlineNow).length;
+        actOnlineCount.textContent = String(onlineCount);
+        actOnlineSub.textContent = onlineCount + ' active now \u00b7 ' + Math.max(0, mergedUsers.length - onlineCount) + ' offline';
+        actTotalAccounts.textContent = String(mergedUsers.length);
+        actLogsCount.textContent = String(portalActivityLogs.length);
+        const todayStr = new Date().toDateString();
+        const todayLogs = portalActivityLogs.filter(function (l) { return new Date(l.created_at).toDateString() === todayStr; }).length;
+        actLogsSub.textContent = todayLogs + ' event(s) today';
+
+        presenceList.innerHTML = '';
+        if (!mergedUsers.length) {
+          presenceList.innerHTML = '<p class="empty">No portal users tracked yet.</p>';
+        } else {
+          mergedUsers.forEach(function (u) {
+            const isOnline = isPortalUserOnlineNow(u);
+            const card = document.createElement('div');
+            card.className = 'presenceCard' + (isOnline ? ' isOnline' : '');
+
+            const top = document.createElement('div');
+            top.className = 'presenceCardTop';
+
+            const left = document.createElement('div');
+            left.style.minWidth = '0';
+            const nm = document.createElement('div');
+            nm.className = 'accessUserName';
+            nm.textContent = (u.name || u.email) + (u.user_id === currentUserId ? ' (You)' : '');
+            const em = document.createElement('div');
+            em.className = 'accessUserEmail';
+            em.textContent = u.email;
+            left.appendChild(nm);
+            if (u.name) left.appendChild(em);
+
+            const badges = document.createElement('div');
+            badges.style.display = 'flex';
+            badges.style.flexDirection = 'column';
+            badges.style.alignItems = 'flex-end';
+            badges.style.gap = '4px';
+
+            const rBadge = document.createElement('span');
+            rBadge.className = 'roleBadge ' + (u.role || 'viewer');
+            rBadge.textContent = u.role || 'user';
+
+            const stBadge = document.createElement('span');
+            if (isOnline) {
+              stBadge.className = 'liveBadgeNow';
+              stBadge.innerHTML = '<span class="livePulseDot"></span> LIVE NOW';
+            } else if (u.last_logout_at && (!u.last_login_at || new Date(u.last_logout_at).getTime() >= new Date(u.last_login_at).getTime())) {
+              stBadge.className = 'liveBadgeEmpty';
+              stBadge.textContent = 'SIGNED OUT';
+            } else {
+              stBadge.className = 'liveBadgeEmpty';
+              stBadge.textContent = u.last_login_at ? 'OFFLINE' : 'NEVER LOGGED IN';
+            }
+
+            badges.appendChild(rBadge);
+            badges.appendChild(stBadge);
+            top.appendChild(left);
+            top.appendChild(badges);
+            card.appendChild(top);
+
+            const grid = document.createElement('div');
+            grid.className = 'presenceMetaGrid';
+            const cells = [
+              ['Current Screen', isOnline ? (u.current_view || 'Portal') : '\u2014'],
+              ['Last Active', u.last_seen_at ? (formatRelativeAgo(u.last_seen_at) + ' (' + new Date(u.last_seen_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + ')') : '\u2014'],
+              ['Last Login', u.last_login_at ? new Date(u.last_login_at).toLocaleString() : 'Never'],
+              ['Last Logout', u.last_logout_at ? new Date(u.last_logout_at).toLocaleString() : (isOnline ? 'Active Session' : '\u2014')]
+            ];
+            cells.forEach(function (pair) {
+              const cell = document.createElement('div');
+              const sp = document.createElement('span');
+              sp.textContent = pair[0];
+              const st = document.createElement('strong');
+              st.textContent = pair[1];
+              cell.appendChild(sp);
+              cell.appendChild(st);
+              grid.appendChild(cell);
+            });
+            card.appendChild(grid);
+            presenceList.appendChild(card);
+          });
+        }
+
+        const q = actSearchInput.value.trim().toLowerCase();
+        const typeFilter = actTypeFilter.value || 'all';
+        const filteredLogs = portalActivityLogs.filter(function (l) {
+          const ev = String(l.event_type || '').toLowerCase();
+          if (typeFilter === 'auth' && ev !== 'login' && ev !== 'logout') return false;
+          if (typeFilter === 'checkin' && ev !== 'check_in' && ev !== 'undo_check_in') return false;
+          if (typeFilter === 'edits' && !['edit_registration', 'bulk_edit', 'delete_registration'].includes(ev)) return false;
+          if (typeFilter === 'config' && !['publish_form', 'share_access'].includes(ev)) return false;
+          if (!q) return true;
+          return [l.email, l.name, l.role, l.event_type, l.details].filter(Boolean).join(' ').toLowerCase().includes(q);
+        });
+
+        activityLogList.innerHTML = '';
+        if (!filteredLogs.length) {
+          activityLogList.innerHTML = '<p class="empty">No matching activity events logged yet.</p>';
+          return;
+        }
+
+        filteredLogs.forEach(function (l) {
+          const item = document.createElement('div');
+          item.className = 'activityLogItem';
+
+          const left = document.createElement('div');
+          left.className = 'activityLogLeft';
+
+          const top = document.createElement('div');
+          top.className = 'activityLogTop';
+
+          const evBadge = document.createElement('span');
+          evBadge.className = 'eventBadge ' + getEventBadgeClass(l.event_type);
+          evBadge.textContent = formatEventLabel(l.event_type);
+
+          const actor = document.createElement('strong');
+          actor.style.fontSize = '13.5px';
+          actor.textContent = l.name ? (l.name + ' (' + l.email + ')') : l.email;
+
+          const rBadge = document.createElement('span');
+          rBadge.className = 'roleBadge ' + (l.role || 'viewer');
+          rBadge.style.padding = '2px 7px';
+          rBadge.style.fontSize = '9.5px';
+          rBadge.textContent = l.role || 'user';
+
+          top.appendChild(evBadge);
+          top.appendChild(actor);
+          top.appendChild(rBadge);
+
+          const desc = document.createElement('div');
+          desc.className = 'cellSecondary';
+          desc.textContent = l.details || '\u2014';
+
+          left.appendChild(top);
+          left.appendChild(desc);
+
+          const time = document.createElement('div');
+          time.className = 'activityLogTime';
+          time.textContent = new Date(l.created_at).toLocaleString() + ' \u00b7 ' + formatRelativeAgo(l.created_at);
+
+          item.appendChild(left);
+          item.appendChild(time);
+          activityLogList.appendChild(item);
+        });
+      }
+
+      async function loadActivityAndPresence() {
+        if (!isPrimaryAdmin()) return;
+        setBanner(activityMsg, '');
+        actRefreshBtn.disabled = true;
+        try {
+          const [presRes, logRes, shareRes] = await Promise.all([
+            client.from('portal_presence').select('*').order('last_seen_at', { ascending: false }),
+            client.from('portal_activity_logs').select('*').order('created_at', { ascending: false }).limit(200),
+            callShareAccessApi('GET').catch(function () { return { users: sharedUsersSnapshot }; })
+          ]);
+          if (presRes.error) throw new Error(presRes.error.message);
+          if (logRes.error) throw new Error(logRes.error.message);
+          portalPresenceList = presRes.data || [];
+          portalActivityLogs = logRes.data || [];
+          if (shareRes && Array.isArray(shareRes.users)) {
+            sharedUsersSnapshot = shareRes.users;
+          }
+          renderActivityPanel();
+        } catch (err) {
+          setBanner(activityMsg, 'Failed to load live team & history: ' + err.message, 'error');
+        } finally {
+          actRefreshBtn.disabled = false;
+        }
+      }
+
       /* ---------- EVENT WIRING & AUTH ---------- */
 
       tabRegBtn.addEventListener('click', function () { switchTab('reg'); });
       tabBuilderBtn.addEventListener('click', function () { switchTab('builder'); });
       tabAccessBtn.addEventListener('click', function () { switchTab('access'); });
+      tabActivityBtn.addEventListener('click', function () { switchTab('activity'); });
+      actRefreshBtn.addEventListener('click', loadActivityAndPresence);
+      actSearchInput.addEventListener('input', renderActivityPanel);
+      actTypeFilter.addEventListener('change', renderActivityPanel);
+      actClearHistoryBtn.addEventListener('click', async function () {
+        if (!isPrimaryAdmin()) return;
+        if (!window.confirm('Clear all recorded login, logout, and action history logs permanently?')) return;
+        setBanner(activityMsg, '');
+        const res = await client.from('portal_activity_logs').delete().neq('id', '00000000-0000-0000-0000-000000000000');
+        if (res.error) {
+          setBanner(activityMsg, 'Clear history failed: ' + res.error.message, 'error');
+          return;
+        }
+        portalActivityLogs = [];
+        renderActivityPanel();
+        setBanner(activityMsg, 'Activity history cleared.', 'success');
+      });
       searchInput.addEventListener('input', function () {
         renderRegistrations();
         renderLiveDrafts();
@@ -5190,6 +5667,7 @@
         rows = rows.filter(function (r) { return !selectedIds.has(r.id); });
         selectedIds.clear();
         renderRegistrations();
+        logPortalActivity('delete_registration', 'Bulk deleted ' + ids.length + ' registration(s)');
         setBanner(dashMsg, 'Deleted ' + ids.length + ' registration(s).', 'success');
       });
       addSectionTopBtn.addEventListener('click', addNewSection);
@@ -5215,8 +5693,22 @@
         renderBuilder();
       });
 
-      signOutBtn.addEventListener('click', function () {
-        client.auth.signOut();
+      signOutBtn.addEventListener('click', async function () {
+        if (currentUserId) {
+          try {
+            Object.keys(window.sessionStorage).forEach(function (k) {
+              if (k.startsWith('thaiba_logged_sess_' + currentUserId)) {
+                window.sessionStorage.removeItem(k);
+              }
+            });
+          } catch (_e) {}
+          await Promise.race([
+            reportPortalPresence('logout', getPortalViewLabel(), 'Signed out manually'),
+            new Promise(function (resolve) { setTimeout(resolve, 1200); })
+          ]);
+        }
+        stopPresenceHeartbeat();
+        await client.auth.signOut();
       });
 
       loginForm.addEventListener('submit', async function (e) {
@@ -5237,22 +5729,30 @@
         }
       });
 
-      function handleSession(session) {
+      function handleSession(session, eventName) {
         const user = session && session.user ? session.user : null;
         if (!user) {
           stopRealtimeSubscriptions();
+          stopPresenceHeartbeat();
           currentUserEmail = '';
+          currentUserId = '';
+          currentAccessToken = '';
           loginView.classList.remove('hidden');
           dashView.classList.add('hidden');
           rows = [];
           liveDrafts = [];
+          portalPresenceList = [];
+          portalActivityLogs = [];
           return;
         }
 
         const role = String((user.app_metadata && user.app_metadata.role) || '').toLowerCase();
         if (role !== 'admin' && role !== 'editor' && role !== 'viewer' && role !== 'reception') {
           stopRealtimeSubscriptions();
+          stopPresenceHeartbeat();
           currentUserEmail = '';
+          currentUserId = '';
+          currentAccessToken = '';
           loginView.classList.remove('hidden');
           dashView.classList.add('hidden');
           setBanner(loginMsg, 'Access denied: this account does not have portal privileges.', 'error');
@@ -5264,7 +5764,10 @@
           const recStatus = getReceptionStatus(user.app_metadata || {});
           if (!recStatus.active) {
             stopRealtimeSubscriptions();
+            stopPresenceHeartbeat();
             currentUserEmail = '';
+            currentUserId = '';
+            currentAccessToken = '';
             loginView.classList.remove('hidden');
             dashView.classList.add('hidden');
             setBanner(
@@ -5281,6 +5784,8 @@
 
         currentRole = role;
         currentUserEmail = user.email || '';
+        currentUserId = user.id || '';
+        currentAccessToken = session.access_token || '';
         currentRoleBadge.textContent = role.charAt(0).toUpperCase() + role.slice(1);
         currentRoleBadge.className = 'roleBadge ' + role;
 
@@ -5296,22 +5801,46 @@
         qrCheckInBtn.classList.toggle('hidden', !canCheckInPortal());
         tabBuilderBtn.classList.toggle('hidden', !canEditPortal());
         tabAccessBtn.classList.toggle('hidden', !isPrimaryAdmin());
+        tabActivityBtn.classList.toggle('hidden', !isPrimaryAdmin());
         switchTab('reg');
 
         loginView.classList.add('hidden');
         dashView.classList.remove('hidden');
         loadAllData();
         startRealtimeSubscriptions();
+        startPresenceHeartbeat();
+
+        const sessKey = 'thaiba_logged_sess_' + user.id + '_' + String(user.last_sign_in_at || 's');
+        let alreadyRecordedLogin = false;
+        try {
+          alreadyRecordedLogin = window.sessionStorage.getItem(sessKey) === '1';
+          if (!alreadyRecordedLogin) {
+            window.sessionStorage.setItem(sessKey, '1');
+          }
+        } catch (_e) {}
+
+        if (eventName === 'SIGNED_IN' || !alreadyRecordedLogin) {
+          reportPortalPresence('login', getPortalViewLabel(), 'Signed into portal as ' + role);
+        } else {
+          reportPortalPresence('heartbeat', getPortalViewLabel());
+        }
+        if (isPrimaryAdmin()) {
+          loadActivityAndPresence();
+        }
       }
 
       TF.preloadLogoDataUrl('thaiba-logo.png');
 
       client.auth.getSession().then(function (res) {
-        handleSession(res.data ? res.data.session : null);
+        handleSession(res.data ? res.data.session : null, 'INITIAL_SESSION');
       });
 
-      client.auth.onAuthStateChange(function (_event, session) {
-        handleSession(session);
+      client.auth.onAuthStateChange(function (event, session) {
+        if (event === 'TOKEN_REFRESHED' && session) {
+          currentAccessToken = session.access_token || currentAccessToken;
+          return;
+        }
+        handleSession(session, event);
       });
     })();
   </script>
