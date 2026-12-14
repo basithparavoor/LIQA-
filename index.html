@@ -329,8 +329,24 @@
           fallbackInput.placeholder = 'Enter ' + field.label.toLowerCase();
           fallbackInput.className = 'hidden';
 
+          const customOtherInput = document.createElement('input');
+          customOtherInput.type = 'text';
+          customOtherInput.name = id + '_custom';
+          customOtherInput.placeholder = 'Enter custom ' + field.label.toLowerCase();
+          customOtherInput.style.marginTop = '8px';
+          customOtherInput.className = 'hidden';
+
           let lastParentVal = null;
           let usingFallback = false;
+          let usingCustomOther = false;
+
+          function syncCustomOtherVisibility() {
+            usingCustomOther = !usingFallback && sel.value === 'OTHER';
+            customOtherInput.classList.toggle('hidden', !usingCustomOther);
+            if (!usingCustomOther) {
+              customOtherInput.value = '';
+            }
+          }
 
           function refreshDependentOptions() {
             const pId = field.parentFieldId || '';
@@ -341,6 +357,9 @@
 
             const opts = TF.getDependentOptions(field, pVal, values);
             values[id] = '';
+            usingCustomOther = false;
+            customOtherInput.classList.add('hidden');
+            customOtherInput.value = '';
 
             if (pVal && opts.length === 0) {
               // e.g. State = OTHER -> allow typing district manually
@@ -386,7 +405,16 @@
 
           sel.addEventListener('change', function () {
             if (!usingFallback) {
-              values[id] = sel.value;
+              syncCustomOtherVisibility();
+              values[id] = usingCustomOther ? customOtherInput.value : sel.value;
+              syncVisibilityAndProgress();
+              if (usingCustomOther) customOtherInput.focus();
+            }
+          });
+
+          customOtherInput.addEventListener('input', function () {
+            if (usingCustomOther) {
+              values[id] = customOtherInput.value;
               syncVisibilityAndProgress();
             }
           });
@@ -400,18 +428,21 @@
 
           wrap.appendChild(sel);
           wrap.appendChild(fallbackInput);
+          wrap.appendChild(customOtherInput);
           refreshDependentOptions();
           dependentUpdaters.push(refreshDependentOptions);
 
           return {
             el: wrap,
-            inputs: [sel, fallbackInput],
+            inputs: [sel, fallbackInput, customOtherInput],
             isDualMode: function () { return usingFallback; },
             syncDependentState: function (isVis) {
               const pVal = field.parentFieldId ? (values[field.parentFieldId] || '') : '';
               if (usingFallback) {
                 sel.disabled = true;
                 sel.required = false;
+                customOtherInput.disabled = true;
+                customOtherInput.required = false;
                 fallbackInput.disabled = !isVis;
                 fallbackInput.required = isVis && field.required;
               } else {
@@ -419,6 +450,8 @@
                 fallbackInput.required = false;
                 sel.disabled = !isVis || !pVal;
                 sel.required = isVis && field.required;
+                customOtherInput.disabled = !isVis || !usingCustomOther;
+                customOtherInput.required = isVis && usingCustomOther && field.required;
               }
             },
             syncValue: function () {

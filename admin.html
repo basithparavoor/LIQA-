@@ -2312,12 +2312,27 @@
                   if (opts.length === 1 && !previewValues[f.id]) {
                     previewValues[f.id] = opts[0];
                   }
-                  s.value = previewValues[f.id] || '';
+                  const curSel = previewValues[f.id + '__sel'] || (opts.includes(previewValues[f.id]) ? previewValues[f.id] : '');
+                  s.value = curSel;
                   s.addEventListener('change', function () {
-                    previewValues[f.id] = s.value;
+                    previewValues[f.id + '__sel'] = s.value;
+                    if (s.value !== 'OTHER') {
+                      previewValues[f.id] = s.value;
+                    } else if (opts.includes(previewValues[f.id])) {
+                      previewValues[f.id] = '';
+                    }
                     renderPreview();
                   });
                   wrap.appendChild(s);
+                  if (s.value === 'OTHER') {
+                    const ci = document.createElement('input');
+                    ci.type = 'text';
+                    ci.style.marginTop = '8px';
+                    ci.placeholder = 'Enter custom ' + f.label.toLowerCase();
+                    ci.value = previewValues[f.id] || '';
+                    ci.addEventListener('input', function () { previewValues[f.id] = ci.value; });
+                    wrap.appendChild(ci);
+                  }
                 }
               } else if (f.type === 'select') {
                 const s = document.createElement('select');
@@ -2340,6 +2355,7 @@
                     previewValues['moral_unit'] = '';
                     previewValues['moral_division'] = '';
                     previewValues['designation'] = '';
+                    previewValues['designation__sel'] = '';
                   }
                   renderPreview();
                 });
@@ -2372,6 +2388,7 @@
                       if (f.id === 'moral_unit') {
                         previewValues['moral_division'] = '';
                         previewValues['designation'] = '';
+                        previewValues['designation__sel'] = '';
                       }
                     }
                     renderPreview();

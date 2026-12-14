@@ -224,7 +224,39 @@
       'MEDIA COORDINATOR',
       'VEHICLE & MAINTENANCE MANAGER',
       'GENERAL MANAGER',
-      'CANTEEN MANAGER'
+      'CANTEEN MANAGER',
+      'OTHER'
+    ],
+    'COLLEGE OF INTEGRATED STUDIES': [
+      'PRINCIPAL',
+      'AO',
+      'TEACHER',
+      'MENTOR'
+    ],
+    'MODEL ACADEMY': [
+      'PRINCIPAL',
+      'VICE PRINCIPAL',
+      'AO',
+      'TEACHER'
+    ],
+    'DAWRA AL HADITH': [
+      'PRINCIPAL'
+    ],
+    'QURANIC SCHOOLS': [
+      'PRINCIPAL',
+      'VICE PRINCIPAL',
+      'AO',
+      'TEACHER'
+    ],
+    'GROUP OF SCHOOLS': [
+      'PRINCIPAL',
+      'VICE PRINCIPAL',
+      'TEACHER',
+      'AO',
+      'FINANCE MANAGER'
+    ],
+    'COHI': [
+      'CEO'
     ]
   };
 
