@@ -309,14 +309,14 @@
             </div>
             <input id="saPassword" type="text" minlength="6" required placeholder="Set or generate sign-in password" autocomplete="new-password" />
           </div>
-          <label class="field">
+          <div class="field">
             <span class="fieldLabel">Access Role<b> *</b></span>
             <select id="saRole" required>
-              <option value="viewer">Viewer (View &amp; export registrations only)</option>
-              <option value="editor">Editor (View registrations + customize form)</option>
-              <option value="reception">Reception (QR Scan &amp; Campus Check-In only)</option>
+              <option value="viewer">Viewer (View &amp; export only)</option>
+              <option value="editor">Editor (View &amp; customize form)</option>
+              <option value="reception">Reception (QR Scan &amp; Check-In)</option>
             </select>
-          </label>
+          </div>
 
           <div id="saReceptionScheduleWrap" class="receptionScheduleBox hidden">
             <div class="fieldLabel" style="margin-bottom: 8px; color: var(--green-deep);">Reception Activation Schedule</div>
@@ -603,6 +603,8 @@
         builderPanel.classList.toggle('hidden', tab !== 'builder');
         accessPanel.classList.toggle('hidden', tab !== 'access');
         if (tab === 'access' && isPrimaryAdmin()) {
+          if (window.festosEnhanceSelects) window.festosEnhanceSelects(accessPanel);
+          if (window.festosEnhanceSingleSelect) window.festosEnhanceSingleSelect(saRole);
           loadSharedUsers();
         }
       }

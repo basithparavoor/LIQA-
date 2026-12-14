@@ -870,7 +870,9 @@
     selectEl._festosTrigger = trigger;
     syncSelectTrigger(selectEl, trigger);
 
-    trigger.addEventListener('click', function () {
+    trigger.addEventListener('click', function (e) {
+      e.preventDefault();
+      e.stopPropagation();
       openFloatingSelectMenu(selectEl, trigger);
     });
 
