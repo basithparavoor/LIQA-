@@ -2,27 +2,27 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Thaiba | Admin Dashboard</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Thaiba | Admin Studio</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
   <main id="configError" class="adminShell hidden">
-    <p>Configure Supabase settings in <code>supabase-config.js</code> first.</p>
+    <p class="error">Configure Supabase settings in <code>supabase-config.js</code> first.</p>
   </main>
 
   <main id="loginView" class="adminShell hidden">
-    <a href="index.html">&larr; Public form</a>
+    <a class="backLink" href="index.html">&larr; Public registration form</a>
     <form id="loginForm" class="login panel">
       <p class="eyebrow">RESTRICTED ACCESS</p>
       <h1>Admin sign in</h1>
       <label class="field">
-        <span>Email</span>
-        <input id="emailInput" type="email" required />
+        <span class="fieldLabel">Email</span>
+        <input id="emailInput" type="email" autocomplete="email" required />
       </label>
       <label class="field">
-        <span>Password</span>
-        <input id="passwordInput" type="password" required />
+        <span class="fieldLabel">Password</span>
+        <input id="passwordInput" type="password" autocomplete="current-password" required />
       </label>
       <p id="loginMsg" class="error hidden"></p>
       <button id="loginBtn" class="submit" type="submit">SIGN IN</button>
@@ -30,48 +30,175 @@
   </main>
 
   <main id="dashView" class="adminShell hidden">
-    <header class="adminHead">
-      <div>
-        <p class="eyebrow">THAIBA &bull; ADMINISTRATION</p>
-        <h1>Registration records</h1>
-        <p id="totalCount" class="sub">0 total submissions</p>
+    <header class="adminTopbar">
+      <div class="adminBrand">
+        <div id="adminBrandmark" class="brandmark">T</div>
+        <div>
+          <p class="eyebrow">THAIBA &bull; ADMIN STUDIO</p>
+          <h1>Portal Management</h1>
+        </div>
       </div>
+
+      <div class="tabBar" role="tablist">
+        <button id="tabRegBtn" class="tabBtn active" type="button">Registrations</button>
+        <button id="tabBuilderBtn" class="tabBtn" type="button">Form Customizer <span id="dirtyDot" class="hidden">&bull;</span></button>
+      </div>
+
       <div class="actions">
-        <button id="refreshBtn" type="button">Refresh</button>
-        <button id="csvBtn" type="button" disabled>Export CSV</button>
+        <a class="btn" href="index.html" target="_blank" rel="noopener">Open Public Form &#8599;</a>
         <button id="signOutBtn" type="button">Sign out</button>
       </div>
     </header>
 
-    <input id="searchInput" class="search" placeholder="Search place, district, institution, department&hellip;" />
-    <p id="dashMsg" class="error hidden"></p>
+    <!-- TAB 1: REGISTRATIONS -->
+    <section id="regPanel">
+      <div class="statsGrid">
+        <div class="statCard">
+          <div class="statLabel">Total Submissions</div>
+          <div id="statTotal" class="statValue">0</div>
+        </div>
+        <div class="statCard">
+          <div class="statLabel">Submitted Today</div>
+          <div id="statToday" class="statValue">0</div>
+        </div>
+        <div class="statCard">
+          <div class="statLabel">Filtered View</div>
+          <div id="statFiltered" class="statValue">0</div>
+        </div>
+        <div class="statCard">
+          <div class="statLabel">Active Questions</div>
+          <div id="statQuestions" class="statValue">0</div>
+        </div>
+      </div>
 
-    <div class="tableWrap">
-      <table>
-        <thead>
-          <tr>
-            <th>Submitted</th>
-            <th>Place</th>
-            <th>District / State</th>
-            <th>Department</th>
-            <th>Institution</th>
-            <th>Designation</th>
-            <th>Food</th>
-            <th>Family</th>
-            <th>Arrival</th>
-            <th>Departure</th>
-          </tr>
-        </thead>
-        <tbody id="tableBody"></tbody>
-      </table>
-      <p id="emptyMsg" class="empty hidden">No registrations found.</p>
-    </div>
+      <div class="toolbar">
+        <input id="searchInput" class="search" placeholder="Search any answer, place, institution, department&hellip;" />
+        <select id="filterSelect" class="control">
+          <option value="">All records</option>
+        </select>
+        <button id="refreshBtn" class="btn" type="button">Refresh</button>
+        <button id="csvBtn" class="btn btnPrimary" type="button" disabled>Export CSV</button>
+      </div>
+
+      <p id="dashMsg" class="error hidden"></p>
+
+      <div class="tableWrap">
+        <table>
+          <thead id="tableHead"></thead>
+          <tbody id="tableBody"></tbody>
+        </table>
+        <p id="emptyDesktop" class="empty hidden">No registrations found.</p>
+      </div>
+
+      <div id="mobileCards" class="mobileCards"></div>
+      <p id="emptyMobile" class="empty hidden">No registrations found.</p>
+    </section>
+
+    <!-- TAB 2: FORM CUSTOMIZER -->
+    <section id="builderPanel" class="hidden">
+      <p id="builderMsg" class="hidden"></p>
+
+      <div class="builderGrid">
+        <!-- Branding & General Settings -->
+        <aside class="builderCard">
+          <h2>Branding &amp; Form Copy</h2>
+          <label class="field">
+            <span class="fieldLabel">Brandmark letter(s)</span>
+            <input id="bBrandmark" type="text" maxlength="3" />
+          </label>
+          <label class="field">
+            <span class="fieldLabel">Eyebrow / Organization</span>
+            <input id="bEyebrow" type="text" />
+          </label>
+          <label class="field">
+            <span class="fieldLabel">Form title</span>
+            <input id="bTitle" type="text" />
+          </label>
+          <label class="field">
+            <span class="fieldLabel">Subtitle</span>
+            <textarea id="bSubtitle" rows="2"></textarea>
+          </label>
+          <label class="field">
+            <span class="fieldLabel">Submit button text</span>
+            <input id="bSubmitText" type="text" />
+          </label>
+          <label class="field">
+            <span class="fieldLabel">Success message</span>
+            <textarea id="bSuccessMessage" rows="2"></textarea>
+          </label>
+          <label class="field">
+            <span class="fieldLabel">Privacy notice</span>
+            <input id="bPrivacyText" type="text" />
+          </label>
+          <label class="field">
+            <span class="fieldLabel">Footer text</span>
+            <input id="bFooterText" type="text" />
+          </label>
+        </aside>
+
+        <!-- Sections & Questions Builder -->
+        <div>
+          <div class="toolbar" style="justify-content: space-between;">
+            <div>
+              <strong style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 16px;">Sections &amp; Option-Based Questions</strong>
+              <div style="font-size: 12.5px; color: var(--muted);">Add Dropdown / Radio / Checkbox questions, then click <b>+ Follow-up</b> beside any option to create option-based branching questions.</div>
+            </div>
+            <button id="addSectionTopBtn" class="btn btnPrimary" type="button">+ Add Section</button>
+          </div>
+
+          <div id="sectionsBuilder"></div>
+
+          <div style="margin-top: 10px;">
+            <button id="addSectionBottomBtn" class="btn" type="button">+ Add Another Section</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="stickySaveBar">
+        <span id="saveStatusText" class="stickyStatus">Loaded live configuration</span>
+        <div class="actions">
+          <button id="resetDefaultBtn" class="btn btnSm" type="button">Reset Default</button>
+          <button id="previewFormBtn" class="btn btnSm" type="button">Live Preview</button>
+          <button id="savePublishBtn" class="btn btnSm btnPrimary" type="button">Save &amp; Publish Form</button>
+        </div>
+      </div>
+    </section>
   </main>
+
+  <!-- MODAL: SUBMISSION DETAILS OR LIVE PREVIEW -->
+  <div id="modalBackdrop" class="modalBackdrop hidden" role="dialog" aria-modal="true">
+    <div class="modalCard">
+      <div class="modalHead">
+        <h3 id="modalTitle">Details</h3>
+        <button id="modalCloseBtn" class="btn btnSm" type="button">Close</button>
+      </div>
+      <div id="modalBody" class="modalBody"></div>
+    </div>
+  </div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="supabase-config.js"></script>
+  <script src="form-schema.js"></script>
   <script>
     (function () {
+      const TF = window.ThaibaForm;
+      const client = window.getSupabaseClient();
+
+      const FIELD_TYPES = [
+        { value: 'text', label: 'Short Text' },
+        { value: 'textarea', label: 'Long Text' },
+        { value: 'number', label: 'Number' },
+        { value: 'select', label: 'Dropdown (Select)' },
+        { value: 'radio', label: 'Option Cards (Radio)' },
+        { value: 'checkbox', label: 'Multi-select (Checkboxes)' },
+        { value: 'date', label: 'Date' },
+        { value: 'time', label: 'Time' },
+        { value: 'email', label: 'Email' },
+        { value: 'tel', label: 'Phone' }
+      ];
+
+      const CHOICE_TYPES = new Set(['select', 'radio', 'checkbox']);
+
       const configError = document.getElementById('configError');
       const loginView = document.getElementById('loginView');
       const dashView = document.getElementById('dashView');
@@ -80,110 +207,382 @@
       const passwordInput = document.getElementById('passwordInput');
       const loginMsg = document.getElementById('loginMsg');
       const loginBtn = document.getElementById('loginBtn');
-      const totalCount = document.getElementById('totalCount');
+      const adminBrandmark = document.getElementById('adminBrandmark');
+
+      const tabRegBtn = document.getElementById('tabRegBtn');
+      const tabBuilderBtn = document.getElementById('tabBuilderBtn');
+      const dirtyDot = document.getElementById('dirtyDot');
+      const signOutBtn = document.getElementById('signOutBtn');
+      const regPanel = document.getElementById('regPanel');
+      const builderPanel = document.getElementById('builderPanel');
+
+      const statTotal = document.getElementById('statTotal');
+      const statToday = document.getElementById('statToday');
+      const statFiltered = document.getElementById('statFiltered');
+      const statQuestions = document.getElementById('statQuestions');
+
+      const searchInput = document.getElementById('searchInput');
+      const filterSelect = document.getElementById('filterSelect');
       const refreshBtn = document.getElementById('refreshBtn');
       const csvBtn = document.getElementById('csvBtn');
-      const signOutBtn = document.getElementById('signOutBtn');
-      const searchInput = document.getElementById('searchInput');
       const dashMsg = document.getElementById('dashMsg');
+      const tableHead = document.getElementById('tableHead');
       const tableBody = document.getElementById('tableBody');
-      const emptyMsg = document.getElementById('emptyMsg');
+      const emptyDesktop = document.getElementById('emptyDesktop');
+      const mobileCards = document.getElementById('mobileCards');
+      const emptyMobile = document.getElementById('emptyMobile');
 
-      const client = window.getSupabaseClient();
+      const builderMsg = document.getElementById('builderMsg');
+      const bBrandmark = document.getElementById('bBrandmark');
+      const bEyebrow = document.getElementById('bEyebrow');
+      const bTitle = document.getElementById('bTitle');
+      const bSubtitle = document.getElementById('bSubtitle');
+      const bSubmitText = document.getElementById('bSubmitText');
+      const bSuccessMessage = document.getElementById('bSuccessMessage');
+      const bPrivacyText = document.getElementById('bPrivacyText');
+      const bFooterText = document.getElementById('bFooterText');
+      const sectionsBuilder = document.getElementById('sectionsBuilder');
+      const addSectionTopBtn = document.getElementById('addSectionTopBtn');
+      const addSectionBottomBtn = document.getElementById('addSectionBottomBtn');
+      const saveStatusText = document.getElementById('saveStatusText');
+      const resetDefaultBtn = document.getElementById('resetDefaultBtn');
+      const previewFormBtn = document.getElementById('previewFormBtn');
+      const savePublishBtn = document.getElementById('savePublishBtn');
+
+      const modalBackdrop = document.getElementById('modalBackdrop');
+      const modalTitle = document.getElementById('modalTitle');
+      const modalBody = document.getElementById('modalBody');
+      const modalCloseBtn = document.getElementById('modalCloseBtn');
+
       if (!client) {
         configError.classList.remove('hidden');
         return;
       }
 
+      let liveConfig = TF.clone(TF.DEFAULT_FORM_CONFIG);
+      let draftConfig = TF.clone(TF.DEFAULT_FORM_CONFIG);
+      let isDirty = false;
       let rows = [];
+      let activeTab = 'reg';
 
-      function showView(isLoggedIn) {
-        loginView.classList.toggle('hidden', isLoggedIn);
-        dashView.classList.toggle('hidden', !isLoggedIn);
+      function setBanner(el, text, kind) {
+        el.textContent = text || '';
+        el.className = text ? (kind === 'success' ? 'success' : 'error') : 'hidden';
       }
 
-      function setError(el, text) {
-        el.textContent = text || '';
-        el.classList.toggle('hidden', !text);
+      function markDirty(dirty, msg) {
+        isDirty = Boolean(dirty);
+        dirtyDot.classList.toggle('hidden', !isDirty);
+        saveStatusText.textContent = msg || (isDirty ? 'Unsaved changes (not yet published)' : 'All changes published live');
+      }
+
+      function switchTab(tab) {
+        activeTab = tab;
+        const isReg = tab === 'reg';
+        tabRegBtn.classList.toggle('active', isReg);
+        tabBuilderBtn.classList.toggle('active', !isReg);
+        regPanel.classList.toggle('hidden', !isReg);
+        builderPanel.classList.toggle('hidden', isReg);
+      }
+
+      function openModal(title, contentNode) {
+        modalTitle.textContent = title;
+        modalBody.innerHTML = '';
+        modalBody.appendChild(contentNode);
+        modalBackdrop.classList.remove('hidden');
+      }
+
+      function closeModal() {
+        modalBackdrop.classList.add('hidden');
+        modalBody.innerHTML = '';
+      }
+
+      modalCloseBtn.addEventListener('click', closeModal);
+      modalBackdrop.addEventListener('click', function (e) {
+        if (e.target === modalBackdrop) closeModal();
+      });
+
+      /* ---------- REGISTRATIONS DATA & VIEW ---------- */
+
+      function getRowValue(row, fieldId) {
+        if (row.answers && Object.prototype.hasOwnProperty.call(row.answers, fieldId)) {
+          return TF.formatAnswer(row.answers[fieldId]);
+        }
+        if (Object.prototype.hasOwnProperty.call(row, fieldId) && row[fieldId] != null) {
+          return String(row[fieldId]);
+        }
+        return '';
+      }
+
+      function getDisplayColumns() {
+        const cols = [];
+        const seen = new Set();
+        TF.flattenFields(liveConfig).forEach(function (item) {
+          if (!seen.has(item.field.id)) {
+            seen.add(item.field.id);
+            cols.push({ id: item.field.id, label: item.field.label });
+          }
+        });
+        rows.forEach(function (r) {
+          const labels = (r.meta && r.meta.labels) ? r.meta.labels : {};
+          if (r.answers && typeof r.answers === 'object') {
+            Object.keys(r.answers).forEach(function (k) {
+              if (!seen.has(k)) {
+                seen.add(k);
+                cols.push({ id: k, label: labels[k] || k });
+              }
+            });
+          }
+        });
+        return cols;
+      }
+
+      function getFilterField() {
+        const all = TF.flattenFields(liveConfig);
+        const dept = all.find(function (x) { return x.field.id === 'department'; });
+        if (dept) return dept.field;
+        const firstChoice = all.find(function (x) { return CHOICE_TYPES.has(x.field.type) && x.field.options.length; });
+        return firstChoice ? firstChoice.field : null;
+      }
+
+      function populateFilterDropdown() {
+        const ff = getFilterField();
+        const prev = filterSelect.value;
+        filterSelect.innerHTML = '';
+        const allOpt = document.createElement('option');
+        allOpt.value = '';
+        allOpt.textContent = ff ? ('All ' + ff.label) : 'All records';
+        filterSelect.appendChild(allOpt);
+
+        if (ff) {
+          const vals = new Set(ff.options || []);
+          rows.forEach(function (r) {
+            const v = getRowValue(r, ff.id);
+            if (v) vals.add(v);
+          });
+          Array.from(vals).forEach(function (opt) {
+            const o = document.createElement('option');
+            o.value = opt;
+            o.textContent = opt;
+            filterSelect.appendChild(o);
+          });
+        }
+        filterSelect.value = Array.from(filterSelect.options).some(function (o) { return o.value === prev; }) ? prev : '';
       }
 
       function getFilteredRows() {
         const q = searchInput.value.trim().toLowerCase();
-        if (!q) return rows;
+        const ff = getFilterField();
+        const fVal = filterSelect.value;
+
         return rows.filter(function (r) {
-          const hay = [r.place, r.district, r.institution, r.designation, r.department]
-            .join(' ')
-            .toLowerCase();
-          return hay.includes(q);
+          if (ff && fVal) {
+            const rv = getRowValue(r, ff.id);
+            if (!rv.split(',').map(function (s) { return s.trim(); }).includes(fVal) && rv !== fVal) {
+              return false;
+            }
+          }
+          if (!q) return true;
+          const parts = [];
+          if (r.answers && typeof r.answers === 'object') {
+            Object.values(r.answers).forEach(function (v) { parts.push(TF.formatAnswer(v)); });
+          }
+          TF.LEGACY_FIELDS.forEach(function (k) {
+            if (r[k] != null) parts.push(String(r[k]));
+          });
+          return parts.join(' ').toLowerCase().includes(q);
         });
       }
 
-      function appendCell(tr, text, smallText) {
-        const td = document.createElement('td');
-        td.textContent = text == null ? '' : String(text);
-        if (smallText) {
-          const small = document.createElement('small');
-          small.textContent = smallText;
-          td.appendChild(small);
-        }
-        tr.appendChild(td);
+      function openRowDetailModal(row) {
+        const wrap = document.createElement('div');
+        const list = document.createElement('div');
+        list.className = 'detailList';
+
+        const metaLabels = (row.meta && row.meta.labels) ? row.meta.labels : {};
+        const cols = getDisplayColumns();
+
+        const submittedItem = document.createElement('div');
+        submittedItem.className = 'detailItem';
+        const sl = document.createElement('label');
+        sl.textContent = 'Submitted At';
+        const sv = document.createElement('div');
+        sv.textContent = new Date(row.created_at).toLocaleString();
+        submittedItem.appendChild(sl);
+        submittedItem.appendChild(sv);
+        list.appendChild(submittedItem);
+
+        cols.forEach(function (col) {
+          const val = getRowValue(row, col.id);
+          if (val === '') return;
+          const item = document.createElement('div');
+          item.className = 'detailItem';
+          const lbl = document.createElement('label');
+          lbl.textContent = metaLabels[col.id] || col.label;
+          const d = document.createElement('div');
+          d.textContent = val;
+          item.appendChild(lbl);
+          item.appendChild(d);
+          list.appendChild(item);
+        });
+
+        wrap.appendChild(list);
+        openModal('Submission Details', wrap);
       }
 
-      function renderTable() {
+      async function deleteRow(row) {
+        if (!window.confirm('Delete this registration record permanently?')) return;
+        setBanner(dashMsg, '');
+        const res = await client.from('registrations').delete().eq('id', row.id);
+        if (res.error) {
+          setBanner(dashMsg, 'Delete failed: ' + res.error.message, 'error');
+          return;
+        }
+        rows = rows.filter(function (r) { return r.id !== row.id; });
+        renderRegistrations();
+      }
+
+      function renderRegistrations() {
         const filtered = getFilteredRows();
-        totalCount.textContent = rows.length + ' total submissions';
+        const todayStr = new Date().toDateString();
+        const todayCount = rows.filter(function (r) { return new Date(r.created_at).toDateString() === todayStr; }).length;
+        const activeQCount = TF.flattenFields(liveConfig).length;
+
+        statTotal.textContent = String(rows.length);
+        statToday.textContent = String(todayCount);
+        statFiltered.textContent = String(filtered.length);
+        statQuestions.textContent = String(activeQCount);
         csvBtn.disabled = filtered.length === 0;
+
+        const allCols = getDisplayColumns();
+        const tableCols = allCols.slice(0, 7);
+
+        tableHead.innerHTML = '';
+        const headTr = document.createElement('tr');
+        const thSub = document.createElement('th');
+        thSub.textContent = 'Submitted';
+        headTr.appendChild(thSub);
+        tableCols.forEach(function (c) {
+          const th = document.createElement('th');
+          th.textContent = c.label;
+          headTr.appendChild(th);
+        });
+        const thAct = document.createElement('th');
+        thAct.textContent = 'Actions';
+        headTr.appendChild(thAct);
+        tableHead.appendChild(headTr);
+
         tableBody.innerHTML = '';
+        mobileCards.innerHTML = '';
 
         filtered.forEach(function (r) {
           const tr = document.createElement('tr');
-          const familySummary = r.with_family === 'YES'
-            ? r.family_total + ' total \u00b7 M' + r.male_members + '/F' + r.female_members + ' \u00b7 A' + r.adult_members + '/C' + r.child_members
-            : 'No';
+          const tdDate = document.createElement('td');
+          tdDate.textContent = new Date(r.created_at).toLocaleString();
+          tr.appendChild(tdDate);
 
-          appendCell(tr, new Date(r.created_at).toLocaleString());
-          appendCell(tr, r.place, r.pin || '');
-          appendCell(tr, r.district + ', ' + r.state);
-          appendCell(tr, r.department);
-          appendCell(tr, r.institution);
-          appendCell(tr, r.designation);
-          appendCell(tr, r.food_preference);
-          appendCell(tr, familySummary);
-          appendCell(tr, r.arrival_date + ' ' + r.arrival_time);
-          appendCell(tr, r.departure_date + ' ' + r.departure_time);
+          tableCols.forEach(function (c) {
+            const td = document.createElement('td');
+            const val = getRowValue(r, c.id);
+            td.textContent = val || '—';
+            tr.appendChild(td);
+          });
+
+          const tdAct = document.createElement('td');
+          const actWrap = document.createElement('div');
+          actWrap.className = 'rowActions';
+
+          const viewBtn = document.createElement('button');
+          viewBtn.type = 'button';
+          viewBtn.className = 'btn btnSm';
+          viewBtn.textContent = 'View';
+          viewBtn.addEventListener('click', function () { openRowDetailModal(r); });
+
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'btn btnSm btnDanger';
+          delBtn.textContent = 'Delete';
+          delBtn.addEventListener('click', function () { deleteRow(r); });
+
+          actWrap.appendChild(viewBtn);
+          actWrap.appendChild(delBtn);
+          tdAct.appendChild(actWrap);
+          tr.appendChild(tdAct);
           tableBody.appendChild(tr);
+
+          // Mobile Card
+          const card = document.createElement('div');
+          card.className = 'subCard';
+          const cHead = document.createElement('div');
+          cHead.className = 'subCardHead';
+          const titleDiv = document.createElement('div');
+          const titleEl = document.createElement('div');
+          titleEl.className = 'subCardTitle';
+          const firstVal = tableCols[0] ? getRowValue(r, tableCols[0].id) : '';
+          const secondVal = tableCols[1] ? getRowValue(r, tableCols[1].id) : '';
+          titleEl.textContent = [firstVal, secondVal].filter(Boolean).join(' · ') || 'Registration';
+          const timeEl = document.createElement('div');
+          timeEl.className = 'subCardTime';
+          timeEl.textContent = new Date(r.created_at).toLocaleString();
+          titleDiv.appendChild(titleEl);
+          titleDiv.appendChild(timeEl);
+          cHead.appendChild(titleDiv);
+
+          const cMeta = document.createElement('div');
+          cMeta.className = 'subCardMeta';
+          tableCols.slice(2, 6).forEach(function (c) {
+            const item = document.createElement('div');
+            const st = document.createElement('strong');
+            st.textContent = c.label;
+            const sp = document.createElement('span');
+            sp.textContent = getRowValue(r, c.id) || '—';
+            item.appendChild(st);
+            item.appendChild(sp);
+            cMeta.appendChild(item);
+          });
+
+          const cAct = document.createElement('div');
+          cAct.className = 'rowActions';
+          const mView = document.createElement('button');
+          mView.type = 'button';
+          mView.className = 'btn btnSm';
+          mView.textContent = 'View Full Details';
+          mView.addEventListener('click', function () { openRowDetailModal(r); });
+
+          const mDel = document.createElement('button');
+          mDel.type = 'button';
+          mDel.className = 'btn btnSm btnDanger';
+          mDel.textContent = 'Delete';
+          mDel.addEventListener('click', function () { deleteRow(r); });
+
+          cAct.appendChild(mView);
+          cAct.appendChild(mDel);
+
+          card.appendChild(cHead);
+          card.appendChild(cMeta);
+          card.appendChild(cAct);
+          mobileCards.appendChild(card);
         });
 
-        emptyMsg.classList.toggle('hidden', filtered.length > 0);
-      }
-
-      async function loadRows() {
-        setError(dashMsg, '');
-        refreshBtn.disabled = true;
-        const result = await client
-          .from('registrations')
-          .select('*')
-          .order('created_at', { ascending: false });
-        refreshBtn.disabled = false;
-
-        if (result.error) {
-          setError(dashMsg, result.error.message);
-          return;
-        }
-        rows = result.data || [];
-        renderTable();
+        const isEmpty = filtered.length === 0;
+        emptyDesktop.classList.toggle('hidden', !isEmpty);
+        emptyMobile.classList.toggle('hidden', !isEmpty);
       }
 
       function exportCsv() {
         const filtered = getFilteredRows();
-        if (!filtered.length || !rows.length) return;
-        const cols = Object.keys(rows[0]);
+        if (!filtered.length) return;
+        const cols = getDisplayColumns();
+        const header = ['Submitted At'].concat(cols.map(function (c) { return c.label; }));
         const esc = function (val) {
           return '"' + String(val == null ? '' : val).replaceAll('"', '""') + '"';
         };
-        const lines = [cols.join(',')].concat(
+        const lines = [header.map(esc).join(',')].concat(
           filtered.map(function (r) {
-            return cols.map(function (c) { return esc(r[c]); }).join(',');
+            const line = [new Date(r.created_at).toLocaleString()].concat(
+              cols.map(function (c) { return getRowValue(r, c.id); })
+            );
+            return line.map(esc).join(',');
           })
         );
         const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
@@ -195,40 +594,970 @@
         URL.revokeObjectURL(url);
       }
 
+      async function loadAllData() {
+        setBanner(dashMsg, '');
+        refreshBtn.disabled = true;
+
+        const [cfg, regRes] = await Promise.all([
+          TF.fetchLiveFormConfig(client),
+          client.from('registrations').select('*').order('created_at', { ascending: false })
+        ]);
+
+        refreshBtn.disabled = false;
+        liveConfig = cfg;
+        adminBrandmark.textContent = liveConfig.branding.brandmark || 'T';
+
+        if (!isDirty) {
+          draftConfig = TF.clone(liveConfig);
+          renderBuilder();
+          markDirty(false, 'Loaded live configuration');
+        }
+
+        if (regRes.error) {
+          setBanner(dashMsg, regRes.error.message, 'error');
+          return;
+        }
+        rows = regRes.data || [];
+        populateFilterDropdown();
+        renderRegistrations();
+      }
+
+      /* ---------- FORM CUSTOMIZER / BUILDER ---------- */
+
+      function bindBrandingInputs() {
+        const map = [
+          [bBrandmark, 'brandmark'],
+          [bEyebrow, 'eyebrow'],
+          [bTitle, 'title'],
+          [bSubtitle, 'subtitle'],
+          [bSubmitText, 'submitText'],
+          [bSuccessMessage, 'successMessage'],
+          [bPrivacyText, 'privacyText'],
+          [bFooterText, 'footerText']
+        ];
+        map.forEach(function (pair) {
+          const el = pair[0];
+          const key = pair[1];
+          el.value = draftConfig.branding[key] || '';
+          el.oninput = function () {
+            draftConfig.branding[key] = el.value;
+            markDirty(true);
+          };
+        });
+      }
+
+      function getAllQuestionOptionsForCondition(excludeFieldId) {
+        const list = [];
+        (draftConfig.sections || []).forEach(function (sec) {
+          (sec.fields || []).forEach(function (fld) {
+            if (fld.id !== excludeFieldId) {
+              list.push({ id: fld.id, label: fld.label, type: fld.type, options: fld.options || [] });
+            }
+          });
+        });
+        return list;
+      }
+
+      function findFieldById(id) {
+        for (const sec of draftConfig.sections || []) {
+          for (const fld of sec.fields || []) {
+            if (fld.id === id) return fld;
+          }
+        }
+        return null;
+      }
+
+      function describeCondition(cond) {
+        if (!cond || !cond.rules || !cond.rules.length) return '';
+        const parts = cond.rules.map(function (r) {
+          const target = findFieldById(r.fieldId);
+          const name = target ? target.label : r.fieldId;
+          if (r.operator === 'is_empty') return '"' + name + '" is empty';
+          if (r.operator === 'is_not_empty') return '"' + name + '" is answered';
+          const opText = r.operator === 'not_equals' ? 'is not' : (r.operator === 'contains' ? 'contains' : 'is');
+          return '"' + name + '" ' + opText + ' "' + (r.value || '') + '"';
+        });
+        return parts.join(cond.mode === 'any' ? ' OR ' : ' AND ');
+      }
+
+      function createConditionEditor(targetObj, excludeFieldId) {
+        const box = document.createElement('div');
+        box.className = 'condBox';
+
+        const headerRow = document.createElement('div');
+        headerRow.style.display = 'flex';
+        headerRow.style.justifyContent = 'space-between';
+        headerRow.style.alignItems = 'center';
+        headerRow.style.gap = '8px';
+        headerRow.style.flexWrap = 'wrap';
+
+        const title = document.createElement('strong');
+        title.style.fontSize = '12.5px';
+        title.textContent = 'Conditional Visibility (Option-based branching)';
+
+        const toggleBtn = document.createElement('button');
+        toggleBtn.type = 'button';
+        toggleBtn.className = 'btn btnSm';
+        const hasCond = Boolean(targetObj.condition && targetObj.condition.rules && targetObj.condition.rules.length);
+        toggleBtn.textContent = hasCond ? 'Remove Condition (Always Show)' : '+ Add Option Condition';
+
+        toggleBtn.addEventListener('click', function () {
+          if (hasCond) {
+            targetObj.condition = null;
+          } else {
+            const avail = getAllQuestionOptionsForCondition(excludeFieldId);
+            const preferred = avail.find(function (q) { return CHOICE_TYPES.has(q.type) && q.options.length; }) || avail[0];
+            targetObj.condition = {
+              mode: 'all',
+              rules: [{
+                fieldId: preferred ? preferred.id : '',
+                operator: 'equals',
+                value: preferred && preferred.options[0] ? preferred.options[0] : ''
+              }]
+            };
+          }
+          markDirty(true);
+          renderBuilder();
+        });
+
+        headerRow.appendChild(title);
+        headerRow.appendChild(toggleBtn);
+        box.appendChild(headerRow);
+
+        if (!hasCond) return box;
+
+        const modeRow = document.createElement('div');
+        modeRow.style.display = 'flex';
+        modeRow.style.alignItems = 'center';
+        modeRow.style.gap = '8px';
+        modeRow.style.marginTop = '8px';
+        modeRow.style.flexWrap = 'wrap';
+
+        const modeLbl = document.createElement('span');
+        modeLbl.style.fontSize = '12px';
+        modeLbl.style.color = 'var(--muted)';
+        modeLbl.textContent = 'Show when:';
+
+        const modeSel = document.createElement('select');
+        modeSel.className = 'control';
+        modeSel.style.minHeight = '34px';
+        modeSel.style.width = 'auto';
+        modeSel.innerHTML = '<option value="all">ALL conditions match (AND)</option><option value="any">ANY condition matches (OR)</option>';
+        modeSel.value = targetObj.condition.mode || 'all';
+        modeSel.addEventListener('change', function () {
+          targetObj.condition.mode = modeSel.value;
+          markDirty(true);
+        });
+
+        const addRuleBtn = document.createElement('button');
+        addRuleBtn.type = 'button';
+        addRuleBtn.className = 'btn btnSm';
+        addRuleBtn.textContent = '+ Add Rule';
+        addRuleBtn.addEventListener('click', function () {
+          const avail = getAllQuestionOptionsForCondition(excludeFieldId);
+          const preferred = avail.find(function (q) { return CHOICE_TYPES.has(q.type) && q.options.length; }) || avail[0];
+          targetObj.condition.rules.push({
+            fieldId: preferred ? preferred.id : '',
+            operator: 'equals',
+            value: preferred && preferred.options[0] ? preferred.options[0] : ''
+          });
+          markDirty(true);
+          renderBuilder();
+        });
+
+        modeRow.appendChild(modeLbl);
+        modeRow.appendChild(modeSel);
+        modeRow.appendChild(addRuleBtn);
+        box.appendChild(modeRow);
+
+        const availQuestions = getAllQuestionOptionsForCondition(excludeFieldId);
+
+        targetObj.condition.rules.forEach(function (rule, rIdx) {
+          const row = document.createElement('div');
+          row.className = 'condRow';
+
+          const qSel = document.createElement('select');
+          qSel.className = 'control';
+          const emptyQ = document.createElement('option');
+          emptyQ.value = '';
+          emptyQ.textContent = 'Select trigger question...';
+          qSel.appendChild(emptyQ);
+          availQuestions.forEach(function (aq) {
+            const o = document.createElement('option');
+            o.value = aq.id;
+            o.textContent = aq.label;
+            qSel.appendChild(o);
+          });
+          qSel.value = rule.fieldId || '';
+          qSel.addEventListener('change', function () {
+            rule.fieldId = qSel.value;
+            const matched = availQuestions.find(function (x) { return x.id === rule.fieldId; });
+            if (matched && matched.options && matched.options.length) {
+              rule.value = matched.options[0];
+            } else {
+              rule.value = '';
+            }
+            markDirty(true);
+            renderBuilder();
+          });
+
+          const opSel = document.createElement('select');
+          opSel.className = 'control';
+          [
+            ['equals', 'is (equals)'],
+            ['not_equals', 'is not'],
+            ['contains', 'contains'],
+            ['is_not_empty', 'is answered'],
+            ['is_empty', 'is empty']
+          ].forEach(function (pair) {
+            const o = document.createElement('option');
+            o.value = pair[0];
+            o.textContent = pair[1];
+            opSel.appendChild(o);
+          });
+          opSel.value = rule.operator || 'equals';
+          opSel.addEventListener('change', function () {
+            rule.operator = opSel.value;
+            markDirty(true);
+            renderBuilder();
+          });
+
+          row.appendChild(qSel);
+          row.appendChild(opSel);
+
+          if (rule.operator !== 'is_empty' && rule.operator !== 'is_not_empty') {
+            const trig = availQuestions.find(function (x) { return x.id === rule.fieldId; });
+            if (trig && CHOICE_TYPES.has(trig.type) && trig.options.length > 0 && rule.operator !== 'contains') {
+              const valSel = document.createElement('select');
+              valSel.className = 'control';
+              trig.options.forEach(function (opt) {
+                const o = document.createElement('option');
+                o.value = opt;
+                o.textContent = opt;
+                valSel.appendChild(o);
+              });
+              if (rule.value && !trig.options.includes(rule.value)) {
+                const customOpt = document.createElement('option');
+                customOpt.value = rule.value;
+                customOpt.textContent = rule.value;
+                valSel.appendChild(customOpt);
+              }
+              valSel.value = rule.value || '';
+              valSel.addEventListener('change', function () {
+                rule.value = valSel.value;
+                markDirty(true);
+              });
+              row.appendChild(valSel);
+            } else {
+              const valIn = document.createElement('input');
+              valIn.className = 'control';
+              valIn.placeholder = 'Value to match';
+              valIn.value = rule.value || '';
+              valIn.addEventListener('input', function () {
+                rule.value = valIn.value;
+                markDirty(true);
+              });
+              row.appendChild(valIn);
+            }
+          }
+
+          const remRule = document.createElement('button');
+          remRule.type = 'button';
+          remRule.className = 'btn btnSm btnDanger';
+          remRule.textContent = '×';
+          remRule.title = 'Remove rule';
+          remRule.addEventListener('click', function () {
+            targetObj.condition.rules.splice(rIdx, 1);
+            if (!targetObj.condition.rules.length) targetObj.condition = null;
+            markDirty(true);
+            renderBuilder();
+          });
+
+          row.appendChild(remRule);
+          box.appendChild(row);
+        });
+
+        return box;
+      }
+
+      function addFollowUpQuestion(sec, parentField, optionText, insertAtIndex) {
+        const newField = {
+          id: TF.uid('q'),
+          type: 'text',
+          label: 'Follow-up for "' + optionText + '"',
+          placeholder: 'Enter details',
+          hint: '',
+          required: true,
+          width: 'full',
+          defaultValue: '',
+          options: [],
+          condition: {
+            mode: 'all',
+            rules: [{ fieldId: parentField.id, operator: 'equals', value: optionText }]
+          }
+        };
+        sec.fields.splice(insertAtIndex, 0, newField);
+        markDirty(true);
+        renderBuilder();
+      }
+
+      function renderBuilder() {
+        bindBrandingInputs();
+        sectionsBuilder.innerHTML = '';
+
+        (draftConfig.sections || []).forEach(function (sec, sIdx) {
+          const secCard = document.createElement('div');
+          secCard.className = 'sectionCard';
+
+          const secHead = document.createElement('div');
+          secHead.className = 'sectionCardHead';
+
+          const inputs = document.createElement('div');
+          inputs.className = 'sectionCardInputs';
+
+          const titleWrap = document.createElement('label');
+          titleWrap.className = 'field';
+          const tl = document.createElement('span');
+          tl.className = 'fieldLabel';
+          tl.textContent = 'Section ' + (sIdx + 1) + ' Title';
+          const ti = document.createElement('input');
+          ti.value = sec.title;
+          ti.addEventListener('input', function () {
+            sec.title = ti.value;
+            markDirty(true);
+          });
+          titleWrap.appendChild(tl);
+          titleWrap.appendChild(ti);
+
+          const descWrap = document.createElement('label');
+          descWrap.className = 'field';
+          const dl = document.createElement('span');
+          dl.className = 'fieldLabel';
+          dl.textContent = 'Section Description (optional)';
+          const di = document.createElement('input');
+          di.value = sec.description || '';
+          di.placeholder = 'Optional helper text under section title';
+          di.addEventListener('input', function () {
+            sec.description = di.value;
+            markDirty(true);
+          });
+          descWrap.appendChild(dl);
+          descWrap.appendChild(di);
+
+          inputs.appendChild(titleWrap);
+          inputs.appendChild(descWrap);
+
+          const secActs = document.createElement('div');
+          secActs.className = 'rowActions';
+
+          const upSec = document.createElement('button');
+          upSec.type = 'button';
+          upSec.className = 'btn btnSm';
+          upSec.textContent = '↑';
+          upSec.disabled = sIdx === 0;
+          upSec.addEventListener('click', function () {
+            const tmp = draftConfig.sections[sIdx - 1];
+            draftConfig.sections[sIdx - 1] = sec;
+            draftConfig.sections[sIdx] = tmp;
+            markDirty(true);
+            renderBuilder();
+          });
+
+          const downSec = document.createElement('button');
+          downSec.type = 'button';
+          downSec.className = 'btn btnSm';
+          downSec.textContent = '↓';
+          downSec.disabled = sIdx === draftConfig.sections.length - 1;
+          downSec.addEventListener('click', function () {
+            const tmp = draftConfig.sections[sIdx + 1];
+            draftConfig.sections[sIdx + 1] = sec;
+            draftConfig.sections[sIdx] = tmp;
+            markDirty(true);
+            renderBuilder();
+          });
+
+          const addQBtn = document.createElement('button');
+          addQBtn.type = 'button';
+          addQBtn.className = 'btn btnSm btnPrimary';
+          addQBtn.textContent = '+ Add Question';
+          addQBtn.addEventListener('click', function () {
+            sec.fields.push({
+              id: TF.uid('q'),
+              type: 'text',
+              label: 'New Question',
+              placeholder: '',
+              hint: '',
+              required: false,
+              width: 'half',
+              defaultValue: '',
+              options: [],
+              condition: null
+            });
+            markDirty(true);
+            renderBuilder();
+          });
+
+          const delSec = document.createElement('button');
+          delSec.type = 'button';
+          delSec.className = 'btn btnSm btnDanger';
+          delSec.textContent = 'Delete Section';
+          delSec.disabled = draftConfig.sections.length <= 1;
+          delSec.addEventListener('click', function () {
+            if (!window.confirm('Delete section "' + sec.title + '" and all its questions?')) return;
+            draftConfig.sections.splice(sIdx, 1);
+            markDirty(true);
+            renderBuilder();
+          });
+
+          secActs.appendChild(upSec);
+          secActs.appendChild(downSec);
+          secActs.appendChild(addQBtn);
+          secActs.appendChild(delSec);
+
+          secHead.appendChild(inputs);
+          secHead.appendChild(secActs);
+          secCard.appendChild(secHead);
+
+          // Fields inside section
+          (sec.fields || []).forEach(function (fld, fIdx) {
+            const condDesc = describeCondition(fld.condition);
+            const fCard = document.createElement('div');
+            fCard.className = 'fieldItem' + (condDesc ? ' isConditional' : '');
+
+            const fHead = document.createElement('div');
+            fHead.className = 'fieldItemHead';
+
+            const badgeWrap = document.createElement('div');
+            badgeWrap.className = 'fieldTitleBadge';
+
+            const typePill = document.createElement('span');
+            typePill.className = 'pill';
+            const typeMeta = FIELD_TYPES.find(function (t) { return t.value === fld.type; });
+            typePill.textContent = typeMeta ? typeMeta.label : fld.type;
+            badgeWrap.appendChild(typePill);
+
+            if (fld.required) {
+              const reqPill = document.createElement('span');
+              reqPill.className = 'pill req';
+              reqPill.textContent = 'Required';
+              badgeWrap.appendChild(reqPill);
+            }
+
+            if (condDesc) {
+              const brPill = document.createElement('span');
+              brPill.className = 'pill branch';
+              brPill.textContent = '\u21b3 Shown when ' + condDesc;
+              badgeWrap.appendChild(brPill);
+            }
+
+            const fActs = document.createElement('div');
+            fActs.className = 'rowActions';
+
+            const upF = document.createElement('button');
+            upF.type = 'button';
+            upF.className = 'btn btnSm';
+            upF.textContent = '↑';
+            upF.disabled = fIdx === 0;
+            upF.addEventListener('click', function () {
+              const tmp = sec.fields[fIdx - 1];
+              sec.fields[fIdx - 1] = fld;
+              sec.fields[fIdx] = tmp;
+              markDirty(true);
+              renderBuilder();
+            });
+
+            const downF = document.createElement('button');
+            downF.type = 'button';
+            downF.className = 'btn btnSm';
+            downF.textContent = '↓';
+            downF.disabled = fIdx === sec.fields.length - 1;
+            downF.addEventListener('click', function () {
+              const tmp = sec.fields[fIdx + 1];
+              sec.fields[fIdx + 1] = fld;
+              sec.fields[fIdx] = tmp;
+              markDirty(true);
+              renderBuilder();
+            });
+
+            const dupF = document.createElement('button');
+            dupF.type = 'button';
+            dupF.className = 'btn btnSm';
+            dupF.textContent = 'Duplicate';
+            dupF.addEventListener('click', function () {
+              const copy = TF.clone(fld);
+              copy.id = TF.uid('q');
+              copy.label = fld.label + ' (Copy)';
+              sec.fields.splice(fIdx + 1, 0, copy);
+              markDirty(true);
+              renderBuilder();
+            });
+
+            const delF = document.createElement('button');
+            delF.type = 'button';
+            delF.className = 'btn btnSm btnDanger';
+            delF.textContent = 'Delete';
+            delF.addEventListener('click', function () {
+              sec.fields.splice(fIdx, 1);
+              markDirty(true);
+              renderBuilder();
+            });
+
+            fActs.appendChild(upF);
+            fActs.appendChild(downF);
+            fActs.appendChild(dupF);
+            fActs.appendChild(delF);
+
+            fHead.appendChild(badgeWrap);
+            fHead.appendChild(fActs);
+            fCard.appendChild(fHead);
+
+            // Edit grid
+            const eGrid = document.createElement('div');
+            eGrid.className = 'fieldEditGrid';
+
+            // Label
+            const lField = document.createElement('label');
+            lField.className = 'field span2';
+            const lSpan = document.createElement('span');
+            lSpan.className = 'fieldLabel';
+            lSpan.textContent = 'Question Label';
+            const lIn = document.createElement('input');
+            lIn.value = fld.label;
+            lIn.addEventListener('input', function () {
+              fld.label = lIn.value;
+              markDirty(true);
+            });
+            lField.appendChild(lSpan);
+            lField.appendChild(lIn);
+
+            // Type
+            const tField = document.createElement('label');
+            tField.className = 'field';
+            const tSpan = document.createElement('span');
+            tSpan.className = 'fieldLabel';
+            tSpan.textContent = 'Answer Type';
+            const tSel = document.createElement('select');
+            FIELD_TYPES.forEach(function (ft) {
+              const o = document.createElement('option');
+              o.value = ft.value;
+              o.textContent = ft.label;
+              tSel.appendChild(o);
+            });
+            tSel.value = fld.type;
+            tSel.addEventListener('change', function () {
+              fld.type = tSel.value;
+              if (CHOICE_TYPES.has(fld.type) && (!fld.options || !fld.options.length)) {
+                fld.options = ['Option 1', 'Option 2'];
+              }
+              markDirty(true);
+              renderBuilder();
+            });
+            tField.appendChild(tSpan);
+            tField.appendChild(tSel);
+
+            // Required + Width
+            const rField = document.createElement('label');
+            rField.className = 'field';
+            const rSpan = document.createElement('span');
+            rSpan.className = 'fieldLabel';
+            rSpan.textContent = 'Required & Width';
+            const rwWrap = document.createElement('div');
+            rwWrap.style.display = 'flex';
+            rwWrap.style.gap = '6px';
+
+            const reqSel = document.createElement('select');
+            reqSel.innerHTML = '<option value="1">Required</option><option value="0">Optional</option>';
+            reqSel.value = fld.required ? '1' : '0';
+            reqSel.addEventListener('change', function () {
+              fld.required = reqSel.value === '1';
+              markDirty(true);
+              renderBuilder();
+            });
+
+            const wSel = document.createElement('select');
+            wSel.innerHTML = '<option value="half">Half</option><option value="full">Full</option>';
+            wSel.value = fld.width === 'full' ? 'full' : 'half';
+            wSel.addEventListener('change', function () {
+              fld.width = wSel.value;
+              markDirty(true);
+            });
+
+            rwWrap.appendChild(reqSel);
+            rwWrap.appendChild(wSel);
+            rField.appendChild(rSpan);
+            rField.appendChild(rwWrap);
+
+            // Placeholder
+            const pField = document.createElement('label');
+            pField.className = 'field span2';
+            const pSpan = document.createElement('span');
+            pSpan.className = 'fieldLabel';
+            pSpan.textContent = 'Placeholder (optional)';
+            const pIn = document.createElement('input');
+            pIn.value = fld.placeholder || '';
+            pIn.addEventListener('input', function () {
+              fld.placeholder = pIn.value;
+              markDirty(true);
+            });
+            pField.appendChild(pSpan);
+            pField.appendChild(pIn);
+
+            // Hint
+            const hField = document.createElement('label');
+            hField.className = 'field span2';
+            const hSpan = document.createElement('span');
+            hSpan.className = 'fieldLabel';
+            hSpan.textContent = 'Helper Hint (optional)';
+            const hIn = document.createElement('input');
+            hIn.value = fld.hint || '';
+            hIn.addEventListener('input', function () {
+              fld.hint = hIn.value;
+              markDirty(true);
+            });
+            hField.appendChild(hSpan);
+            hField.appendChild(hIn);
+
+            eGrid.appendChild(lField);
+            eGrid.appendChild(tField);
+            eGrid.appendChild(rField);
+            eGrid.appendChild(pField);
+            eGrid.appendChild(hField);
+            fCard.appendChild(eGrid);
+
+            // Options editor + quick "+ Follow-up" branching per option
+            if (CHOICE_TYPES.has(fld.type)) {
+              const optBox = document.createElement('div');
+              optBox.className = 'optionsEditor';
+
+              const optTitle = document.createElement('div');
+              optTitle.style.display = 'flex';
+              optTitle.style.justifyContent = 'space-between';
+              optTitle.style.alignItems = 'center';
+              optTitle.style.marginBottom = '8px';
+              optTitle.innerHTML = '<strong style="font-size:12.5px;">Options &amp; Branching Follow-ups</strong>';
+
+              const addOptBtn = document.createElement('button');
+              addOptBtn.type = 'button';
+              addOptBtn.className = 'btn btnSm';
+              addOptBtn.textContent = '+ Add Option';
+              addOptBtn.addEventListener('click', function () {
+                fld.options.push('Option ' + (fld.options.length + 1));
+                markDirty(true);
+                renderBuilder();
+              });
+              optTitle.appendChild(addOptBtn);
+              optBox.appendChild(optTitle);
+
+              (fld.options || []).forEach(function (optText, oIdx) {
+                const oRow = document.createElement('div');
+                oRow.className = 'optionRow';
+
+                const oIn = document.createElement('input');
+                oIn.className = 'control';
+                oIn.value = optText;
+                oIn.addEventListener('input', function () {
+                  const oldVal = fld.options[oIdx];
+                  const newVal = oIn.value;
+                  fld.options[oIdx] = newVal;
+                  // Keep existing conditional rules synced when renaming an option!
+                  (draftConfig.sections || []).forEach(function (s2) {
+                    (s2.fields || []).forEach(function (f2) {
+                      if (f2.condition && f2.condition.rules) {
+                        f2.condition.rules.forEach(function (r) {
+                          if (r.fieldId === fld.id && r.value === oldVal) r.value = newVal;
+                        });
+                      }
+                    });
+                  });
+                  markDirty(true);
+                });
+
+                const branchBtn = document.createElement('button');
+                branchBtn.type = 'button';
+                branchBtn.className = 'btn btnSm';
+                branchBtn.textContent = '+ Follow-up';
+                branchBtn.title = 'Add a question shown only when "' + optText + '" is selected';
+                branchBtn.addEventListener('click', function () {
+                  addFollowUpQuestion(sec, fld, fld.options[oIdx], fIdx + 1);
+                });
+
+                const delOptBtn = document.createElement('button');
+                delOptBtn.type = 'button';
+                delOptBtn.className = 'btn btnSm btnDanger';
+                delOptBtn.textContent = '×';
+                delOptBtn.disabled = fld.options.length <= 1;
+                delOptBtn.addEventListener('click', function () {
+                  fld.options.splice(oIdx, 1);
+                  markDirty(true);
+                  renderBuilder();
+                });
+
+                oRow.appendChild(oIn);
+                oRow.appendChild(branchBtn);
+                oRow.appendChild(delOptBtn);
+                optBox.appendChild(oRow);
+              });
+
+              fCard.appendChild(optBox);
+            }
+
+            // Conditional logic editor for this field
+            fCard.appendChild(createConditionEditor(fld, fld.id));
+            secCard.appendChild(fCard);
+          });
+
+          // Section-level conditional logic
+          secCard.appendChild(createConditionEditor(sec, null));
+          sectionsBuilder.appendChild(secCard);
+        });
+      }
+
+      function openPreviewModal() {
+        const previewCfg = TF.normalizeConfig(draftConfig);
+        const previewValues = {};
+        TF.flattenFields(previewCfg).forEach(function (item) {
+          const f = item.field;
+          previewValues[f.id] = f.type === 'checkbox' ? [] : (f.defaultValue || '');
+        });
+
+        const container = document.createElement('div');
+        const info = document.createElement('p');
+        info.className = 'sub';
+        info.style.marginBottom = '16px';
+        info.textContent = 'Test your customized fields and option-based conditional questions below (preview only — does not submit to database).';
+        container.appendChild(info);
+
+        const previewSectionsEl = document.createElement('div');
+        container.appendChild(previewSectionsEl);
+
+        function renderPreview() {
+          const vis = TF.computeVisibility(previewCfg, previewValues);
+          previewSectionsEl.innerHTML = '';
+          let seq = 0;
+
+          previewCfg.sections.forEach(function (sec) {
+            if (!vis.visibleSectionIds.has(sec.id)) return;
+            seq += 1;
+            const secEl = document.createElement('section');
+            secEl.className = 'formSection';
+
+            const head = document.createElement('div');
+            head.className = 'sectionHeader';
+            const row = document.createElement('div');
+            row.className = 'sectionTitleRow';
+            const num = document.createElement('span');
+            num.className = 'sectionNum';
+            num.textContent = String(seq).padStart(2, '0');
+            const h2 = document.createElement('h2');
+            h2.className = 'sectionTitle';
+            h2.textContent = sec.title;
+            row.appendChild(num);
+            row.appendChild(h2);
+            head.appendChild(row);
+            secEl.appendChild(head);
+
+            const grid = document.createElement('div');
+            grid.className = 'grid';
+
+            sec.fields.forEach(function (f) {
+              if (!vis.visibleFieldIds.has(f.id)) return;
+              const wrap = document.createElement('div');
+              const hasCond = Boolean(f.condition && f.condition.rules && f.condition.rules.length);
+              wrap.className = 'field' + (f.width === 'full' ? ' full' : '') + (hasCond ? ' conditionalReveal' : '');
+              const lbl = document.createElement('div');
+              lbl.className = 'fieldLabel';
+              lbl.textContent = f.label + (f.required ? ' *' : '');
+              wrap.appendChild(lbl);
+
+              if (f.type === 'select') {
+                const s = document.createElement('select');
+                const b = document.createElement('option');
+                b.value = '';
+                b.textContent = f.placeholder || 'Select...';
+                s.appendChild(b);
+                (f.options || []).forEach(function (opt) {
+                  const o = document.createElement('option');
+                  o.value = opt;
+                  o.textContent = opt;
+                  s.appendChild(o);
+                });
+                s.value = previewValues[f.id] || '';
+                s.addEventListener('change', function () {
+                  previewValues[f.id] = s.value;
+                  renderPreview();
+                });
+                wrap.appendChild(s);
+              } else if (f.type === 'radio' || f.type === 'checkbox') {
+                const isCheck = f.type === 'checkbox';
+                const cg = document.createElement('div');
+                cg.className = 'choiceGroup';
+                (f.options || []).forEach(function (opt) {
+                  const card = document.createElement('label');
+                  const checked = isCheck
+                    ? Array.isArray(previewValues[f.id]) && previewValues[f.id].includes(opt)
+                    : previewValues[f.id] === opt;
+                  card.className = 'choiceCard' + (checked ? ' selected' : '');
+                  const inp = document.createElement('input');
+                  inp.type = isCheck ? 'checkbox' : 'radio';
+                  inp.name = 'prev_' + f.id;
+                  inp.checked = checked;
+                  inp.addEventListener('change', function () {
+                    if (isCheck) {
+                      const arr = Array.isArray(previewValues[f.id]) ? previewValues[f.id].slice() : [];
+                      if (inp.checked && !arr.includes(opt)) arr.push(opt);
+                      if (!inp.checked) {
+                        const i = arr.indexOf(opt);
+                        if (i >= 0) arr.splice(i, 1);
+                      }
+                      previewValues[f.id] = arr;
+                    } else {
+                      previewValues[f.id] = opt;
+                    }
+                    renderPreview();
+                  });
+                  const sp = document.createElement('span');
+                  sp.textContent = opt;
+                  card.appendChild(inp);
+                  card.appendChild(sp);
+                  cg.appendChild(card);
+                });
+                wrap.appendChild(cg);
+              } else {
+                const inp = document.createElement(f.type === 'textarea' ? 'textarea' : 'input');
+                if (f.type !== 'textarea') inp.type = ['number', 'date', 'time', 'email', 'tel'].includes(f.type) ? f.type : 'text';
+                inp.placeholder = f.placeholder || '';
+                inp.value = previewValues[f.id] || '';
+                inp.addEventListener('input', function () {
+                  previewValues[f.id] = inp.value;
+                });
+                wrap.appendChild(inp);
+              }
+
+              grid.appendChild(wrap);
+            });
+
+            secEl.appendChild(grid);
+            previewSectionsEl.appendChild(secEl);
+          });
+        }
+
+        renderPreview();
+        openModal('Live Form Preview: ' + previewCfg.branding.title, container);
+      }
+
+      async function saveAndPublishConfig() {
+        setBanner(builderMsg, '');
+        const clean = TF.normalizeConfig(draftConfig);
+        savePublishBtn.disabled = true;
+        savePublishBtn.textContent = 'Publishing\u2026';
+
+        const res = await client
+          .from('form_configs')
+          .upsert({ id: 'default', config: clean, updated_at: new Date().toISOString() }, { onConflict: 'id' });
+
+        savePublishBtn.disabled = false;
+        savePublishBtn.textContent = 'Save & Publish Form';
+
+        if (res.error) {
+          setBanner(builderMsg, 'Publish failed: ' + res.error.message, 'error');
+          return;
+        }
+
+        liveConfig = TF.clone(clean);
+        draftConfig = TF.clone(clean);
+        adminBrandmark.textContent = liveConfig.branding.brandmark || 'T';
+        markDirty(false, 'Published to live public form');
+        setBanner(builderMsg, 'Form configuration saved and published to the public form.', 'success');
+        populateFilterDropdown();
+        renderRegistrations();
+      }
+
+      function addNewSection() {
+        draftConfig.sections.push({
+          id: TF.uid('sec'),
+          title: 'New Section',
+          description: '',
+          condition: null,
+          fields: [{
+            id: TF.uid('q'),
+            type: 'radio',
+            label: 'Choose an option',
+            placeholder: '',
+            hint: '',
+            required: true,
+            width: 'full',
+            defaultValue: '',
+            options: ['Option A', 'Option B'],
+            condition: null
+          }]
+        });
+        markDirty(true);
+        renderBuilder();
+      }
+
+      /* ---------- EVENT WIRING & AUTH ---------- */
+
+      tabRegBtn.addEventListener('click', function () { switchTab('reg'); });
+      tabBuilderBtn.addEventListener('click', function () { switchTab('builder'); });
+      searchInput.addEventListener('input', renderRegistrations);
+      filterSelect.addEventListener('change', renderRegistrations);
+      refreshBtn.addEventListener('click', loadAllData);
+      csvBtn.addEventListener('click', exportCsv);
+      addSectionTopBtn.addEventListener('click', addNewSection);
+      addSectionBottomBtn.addEventListener('click', addNewSection);
+      previewFormBtn.addEventListener('click', openPreviewModal);
+      savePublishBtn.addEventListener('click', saveAndPublishConfig);
+
+      resetDefaultBtn.addEventListener('click', function () {
+        if (!window.confirm('Reset the draft form back to the default Thaiba registration template? (Click Save & Publish afterward to apply live.)')) return;
+        draftConfig = TF.clone(TF.DEFAULT_FORM_CONFIG);
+        markDirty(true, 'Reset to default template (not yet published)');
+        renderBuilder();
+      });
+
+      signOutBtn.addEventListener('click', function () {
+        client.auth.signOut();
+      });
+
       loginForm.addEventListener('submit', async function (e) {
         e.preventDefault();
-        setError(loginMsg, '');
+        setBanner(loginMsg, '');
         loginBtn.disabled = true;
         loginBtn.textContent = 'PLEASE WAIT\u2026';
 
-        const result = await client.auth.signInWithPassword({
+        const res = await client.auth.signInWithPassword({
           email: emailInput.value.trim(),
           password: passwordInput.value
         });
 
         loginBtn.disabled = false;
         loginBtn.textContent = 'SIGN IN';
-        if (result.error) {
-          setError(loginMsg, result.error.message);
+        if (res.error) {
+          setBanner(loginMsg, res.error.message, 'error');
         }
       });
-
-      refreshBtn.addEventListener('click', loadRows);
-      csvBtn.addEventListener('click', exportCsv);
-      signOutBtn.addEventListener('click', function () {
-        client.auth.signOut();
-      });
-      searchInput.addEventListener('input', renderTable);
 
       function handleSession(session) {
         const user = session && session.user ? session.user : null;
-        showView(Boolean(user));
-        if (user) {
-          loadRows();
-        } else {
+        if (!user) {
+          loginView.classList.remove('hidden');
+          dashView.classList.add('hidden');
           rows = [];
-          renderTable();
+          return;
         }
+
+        const role = user.app_metadata && user.app_metadata.role;
+        if (role !== 'admin') {
+          loginView.classList.remove('hidden');
+          dashView.classList.add('hidden');
+          setBanner(loginMsg, 'Access denied: this account does not have admin privileges.', 'error');
+          client.auth.signOut();
+          return;
+        }
+
+        loginView.classList.add('hidden');
+        dashView.classList.remove('hidden');
+        loadAllData();
       }
 
       client.auth.getSession().then(function (res) {

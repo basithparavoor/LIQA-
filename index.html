@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Thaiba | Registration Portal</title>
   <meta name="description" content="Institutional visit and accommodation data collection" />
   <link rel="stylesheet" href="styles.css" />
@@ -10,188 +10,64 @@
 <body>
   <main class="shell">
     <header class="top">
-      <div class="brandmark">T</div>
-      <div>
-        <p class="eyebrow">THAIBA GARDEN GROUP OF INSTITUTIONS</p>
-        <h1>Visit &amp; Accommodation Registration</h1>
-        <p class="sub">Please complete the details below accurately.</p>
+      <div id="brandmark" class="brandmark">T</div>
+      <div class="topCopy">
+        <p id="eyebrow" class="eyebrow">THAIBA GARDEN GROUP OF INSTITUTIONS</p>
+        <h1 id="formTitle">Visit &amp; Accommodation Registration</h1>
+        <p id="formSubtitle" class="sub">Please complete the details below accurately.</p>
       </div>
       <a class="adminLink" href="admin.html">ADMIN</a>
     </header>
 
+    <div id="progressWrap" class="progressWrap hidden">
+      <span id="progressText" class="progressText">0 / 0 required</span>
+      <div class="progressTrack">
+        <div id="progressFill" class="progressFill"></div>
+      </div>
+    </div>
+
     <form id="regForm" class="panel">
-      <section>
-        <h2>01 <span>Location details</span></h2>
-        <div class="grid">
-          <label class="field">
-            <span>Place<b> *</b></span>
-            <input name="place" required placeholder="Enter place / locality" />
-          </label>
-          <label class="field">
-            <span>District<b> *</b></span>
-            <input name="district" required placeholder="Enter district" />
-          </label>
-          <label class="field">
-            <span>State<b> *</b></span>
-            <select name="state" required>
-              <option value="">Select state</option>
-              <option>KERALA</option>
-              <option>TAMIL NADU</option>
-              <option>KARNATAKA</option>
-              <option>ANDHRA PRADESH</option>
-              <option>TELANGANA</option>
-              <option>GOA</option>
-              <option>MAHARASHTRA</option>
-              <option>GUJARAT</option>
-              <option>RAJASTHAN</option>
-              <option>MADHYA PRADESH</option>
-              <option>UTTAR PRADESH</option>
-              <option>BIHAR</option>
-              <option>JHARKHAND</option>
-              <option>WEST BENGAL</option>
-              <option>ODISHA</option>
-              <option>ASSAM</option>
-              <option>DELHI</option>
-              <option>PUNJAB</option>
-              <option>HARYANA</option>
-              <option>HIMACHAL PRADESH</option>
-              <option>UTTARAKHAND</option>
-              <option>CHHATTISGARH</option>
-              <option>OTHER</option>
-            </select>
-          </label>
-          <label class="field">
-            <span>PIN code</span>
-            <input name="pin" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="6-digit PIN" />
-          </label>
-        </div>
-      </section>
-
-      <section>
-        <h2>02 <span>Institutional details</span></h2>
-        <div class="grid">
-          <label class="field">
-            <span>Department<b> *</b></span>
-            <select name="department" required>
-              <option value="">Select department</option>
-              <option>DIRECTORATE</option>
-              <option>COLLEGE OF INTEGRATED STUDIES</option>
-              <option>MODEL ACADEMY</option>
-              <option>MORAL ACADEMY</option>
-              <option>GROUP OF SCHOOLS</option>
-              <option>QURANIC SCHOOLS</option>
-              <option>COHI</option>
-            </select>
-          </label>
-          <label class="field">
-            <span>Institution<b> *</b></span>
-            <input name="institution" required placeholder="Institution name" />
-          </label>
-          <label class="field">
-            <span>Designation<b> *</b></span>
-            <input name="designation" required placeholder="Your designation" />
-          </label>
-          <label class="field">
-            <span>Food preference<b> *</b></span>
-            <select name="food_preference" required>
-              <option value="">Select preference</option>
-              <option>VEG</option>
-              <option>NON-VEG</option>
-            </select>
-          </label>
-        </div>
-      </section>
-
-      <section>
-        <h2>03 <span>Family information</span></h2>
-        <div class="grid">
-          <label class="field">
-            <span>Travelling with family?<b> *</b></span>
-            <select id="withFamily" name="with_family" required>
-              <option value="NO">NO</option>
-              <option value="YES">YES</option>
-            </select>
-          </label>
-        </div>
-        <div id="familyBox" class="familyBox hidden">
-          <p class="hint">Enter the total number of accompanying family members and the breakdown below.</p>
-          <div class="grid five">
-            <label class="field">
-              <span>Total members<b> *</b></span>
-              <input name="family_total" type="number" min="1" value="0" disabled />
-            </label>
-            <label class="field">
-              <span>Male<b> *</b></span>
-              <input name="male_members" type="number" min="0" value="0" disabled />
-            </label>
-            <label class="field">
-              <span>Female<b> *</b></span>
-              <input name="female_members" type="number" min="0" value="0" disabled />
-            </label>
-            <label class="field">
-              <span>Adults<b> *</b></span>
-              <input name="adult_members" type="number" min="0" value="0" disabled />
-            </label>
-            <label class="field">
-              <span>Children<b> *</b></span>
-              <input name="child_members" type="number" min="0" value="0" disabled />
-            </label>
-          </div>
-        </div>
-      </section>
-
-      <section>
-        <h2>04 <span>Travel schedule</span></h2>
-        <div class="grid">
-          <label class="field">
-            <span>Arrival date<b> *</b></span>
-            <input id="arrivalDate" name="arrival_date" type="date" required />
-          </label>
-          <label class="field">
-            <span>Arrival time<b> *</b></span>
-            <input name="arrival_time" type="time" required />
-          </label>
-          <label class="field">
-            <span>Departure date<b> *</b></span>
-            <input id="departureDate" name="departure_date" type="date" required />
-          </label>
-          <label class="field">
-            <span>Departure time<b> *</b></span>
-            <input name="departure_time" type="time" required />
-          </label>
-        </div>
-      </section>
+      <div id="formSections">
+        <p class="empty">Loading registration form&hellip;</p>
+      </div>
 
       <div id="statusMsg" class="hidden" role="status"></div>
-      <button id="submitBtn" class="submit" type="submit">SUBMIT REGISTRATION <span>&rarr;</span></button>
-      <p class="privacy">Your information will be stored securely for administrative coordination.</p>
+      <button id="submitBtn" class="submit" type="submit">
+        <span id="submitBtnLabel">SUBMIT REGISTRATION</span> <span>&rarr;</span>
+      </button>
+      <p id="privacyText" class="privacy">Your information will be stored securely for administrative coordination.</p>
     </form>
 
-    <footer>THAIBA GARDEN GROUP OF INSTITUTIONS <span>&bull;</span> REGISTRATION PORTAL</footer>
+    <footer id="footerText">THAIBA GARDEN GROUP OF INSTITUTIONS &bull; REGISTRATION PORTAL</footer>
   </main>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="supabase-config.js"></script>
+  <script src="form-schema.js"></script>
   <script>
     (function () {
+      const TF = window.ThaibaForm;
+      const client = window.getSupabaseClient();
+
+      const brandmarkEl = document.getElementById('brandmark');
+      const eyebrowEl = document.getElementById('eyebrow');
+      const titleEl = document.getElementById('formTitle');
+      const subtitleEl = document.getElementById('formSubtitle');
+      const progressWrap = document.getElementById('progressWrap');
+      const progressText = document.getElementById('progressText');
+      const progressFill = document.getElementById('progressFill');
       const form = document.getElementById('regForm');
-      const withFamily = document.getElementById('withFamily');
-      const familyBox = document.getElementById('familyBox');
-      const familyInputs = familyBox.querySelectorAll('input');
-      const arrivalDate = document.getElementById('arrivalDate');
-      const departureDate = document.getElementById('departureDate');
+      const sectionsRoot = document.getElementById('formSections');
       const statusMsg = document.getElementById('statusMsg');
       const submitBtn = document.getElementById('submitBtn');
+      const submitBtnLabel = document.getElementById('submitBtnLabel');
+      const privacyEl = document.getElementById('privacyText');
+      const footerEl = document.getElementById('footerText');
 
-      function syncFamilyFields() {
-        const isYes = withFamily.value === 'YES';
-        familyBox.classList.toggle('hidden', !isYes);
-        familyInputs.forEach(function (input) {
-          input.disabled = !isYes;
-          input.required = isYes;
-          if (!isYes) input.value = '0';
-        });
-      }
+      let activeConfig = TF.clone(TF.DEFAULT_FORM_CONFIG);
+      let values = {};
+      const sectionDomMap = new Map();
+      const fieldDomMap = new Map();
 
       function showMessage(text, isSuccess) {
         statusMsg.textContent = text;
@@ -203,70 +79,403 @@
         statusMsg.className = 'hidden';
       }
 
-      withFamily.addEventListener('change', syncFamilyFields);
-      arrivalDate.addEventListener('change', function () {
-        if (arrivalDate.value) {
-          departureDate.min = arrivalDate.value;
-        } else {
-          departureDate.removeAttribute('min');
+      function initDefaultValues(config) {
+        const next = {};
+        TF.flattenFields(config).forEach(function (item) {
+          const f = item.field;
+          if (f.type === 'checkbox') {
+            next[f.id] = Array.isArray(f.defaultValue) ? f.defaultValue.slice() : [];
+          } else if (f.defaultValue !== undefined && f.defaultValue !== '') {
+            next[f.id] = String(f.defaultValue);
+          } else {
+            next[f.id] = '';
+          }
+        });
+        return next;
+      }
+
+      function applyBranding(b) {
+        brandmarkEl.textContent = b.brandmark || 'T';
+        eyebrowEl.textContent = b.eyebrow || '';
+        eyebrowEl.classList.toggle('hidden', !b.eyebrow);
+        titleEl.textContent = b.title || 'Registration';
+        document.title = (b.brandmark ? b.title + ' | Thaiba' : b.title) || 'Registration Portal';
+        subtitleEl.textContent = b.subtitle || '';
+        subtitleEl.classList.toggle('hidden', !b.subtitle);
+        submitBtnLabel.textContent = b.submitText || 'SUBMIT REGISTRATION';
+        privacyEl.textContent = b.privacyText || '';
+        privacyEl.classList.toggle('hidden', !b.privacyText);
+        footerEl.textContent = b.footerText || '';
+        footerEl.classList.toggle('hidden', !b.footerText);
+      }
+
+      function createFieldControl(field) {
+        const id = field.id;
+
+        if (field.type === 'select') {
+          const sel = document.createElement('select');
+          sel.name = id;
+          const blank = document.createElement('option');
+          blank.value = '';
+          blank.textContent = field.placeholder || ('Select ' + field.label.toLowerCase());
+          sel.appendChild(blank);
+          (field.options || []).forEach(function (opt) {
+            const o = document.createElement('option');
+            o.value = opt;
+            o.textContent = opt;
+            sel.appendChild(o);
+          });
+          sel.value = values[id] || '';
+          sel.addEventListener('change', function () {
+            values[id] = sel.value;
+            syncVisibilityAndProgress();
+          });
+          return { el: sel, inputs: [sel], syncValue: function () { sel.value = values[id] || ''; } };
         }
-      });
+
+        if (field.type === 'radio' || field.type === 'checkbox') {
+          const isCheck = field.type === 'checkbox';
+          const group = document.createElement('div');
+          group.className = 'choiceGroup';
+          const inputs = [];
+
+          (field.options || []).forEach(function (opt) {
+            const card = document.createElement('label');
+            card.className = 'choiceCard';
+            const input = document.createElement('input');
+            input.type = isCheck ? 'checkbox' : 'radio';
+            input.name = id + (isCheck ? '[]' : '');
+            input.value = opt;
+
+            const span = document.createElement('span');
+            span.textContent = opt;
+
+            card.appendChild(input);
+            card.appendChild(span);
+            group.appendChild(card);
+            inputs.push({ input: input, card: card, value: opt });
+
+            input.addEventListener('change', function () {
+              if (isCheck) {
+                const selected = inputs.filter(function (x) { return x.input.checked; }).map(function (x) { return x.value; });
+                values[id] = selected;
+              } else if (input.checked) {
+                values[id] = opt;
+              }
+              syncChoiceCards();
+              syncVisibilityAndProgress();
+            });
+          });
+
+          function syncChoiceCards() {
+            const cur = values[id];
+            inputs.forEach(function (item) {
+              const checked = isCheck
+                ? Array.isArray(cur) && cur.includes(item.value)
+                : String(cur || '') === item.value;
+              item.input.checked = checked;
+              item.card.classList.toggle('selected', checked);
+            });
+          }
+
+          syncChoiceCards();
+          return {
+            el: group,
+            inputs: inputs.map(function (x) { return x.input; }),
+            syncValue: syncChoiceCards
+          };
+        }
+
+        if (field.type === 'textarea') {
+          const ta = document.createElement('textarea');
+          ta.name = id;
+          if (field.placeholder) ta.placeholder = field.placeholder;
+          if (field.maxLength) ta.maxLength = field.maxLength;
+          ta.value = values[id] || '';
+          ta.addEventListener('input', function () {
+            values[id] = ta.value;
+            syncVisibilityAndProgress();
+          });
+          return { el: ta, inputs: [ta], syncValue: function () { ta.value = values[id] || ''; } };
+        }
+
+        const input = document.createElement('input');
+        input.name = id;
+        input.type = ['number', 'date', 'time', 'email', 'tel'].includes(field.type) ? field.type : 'text';
+        if (field.placeholder) input.placeholder = field.placeholder;
+        if (field.inputMode) input.inputMode = field.inputMode;
+        if (field.pattern) input.pattern = field.pattern;
+        if (field.maxLength) input.maxLength = field.maxLength;
+        if (field.min !== undefined) input.min = String(field.min);
+        if (field.max !== undefined) input.max = String(field.max);
+        input.value = values[id] || '';
+        input.addEventListener('input', function () {
+          values[id] = input.value;
+          syncVisibilityAndProgress();
+        });
+        return { el: input, inputs: [input], syncValue: function () { input.value = values[id] || ''; } };
+      }
+
+      function renderForm(config) {
+        activeConfig = config;
+        values = initDefaultValues(config);
+        applyBranding(config.branding);
+
+        sectionsRoot.innerHTML = '';
+        sectionDomMap.clear();
+        fieldDomMap.clear();
+
+        (config.sections || []).forEach(function (sec, idx) {
+          const secEl = document.createElement('section');
+          secEl.className = 'formSection';
+
+          const header = document.createElement('div');
+          header.className = 'sectionHeader';
+
+          const titleRow = document.createElement('div');
+          titleRow.className = 'sectionTitleRow';
+
+          const num = document.createElement('span');
+          num.className = 'sectionNum';
+          num.textContent = String(idx + 1).padStart(2, '0');
+
+          const h2 = document.createElement('h2');
+          h2.className = 'sectionTitle';
+          h2.textContent = sec.title;
+
+          titleRow.appendChild(num);
+          titleRow.appendChild(h2);
+          header.appendChild(titleRow);
+
+          if (sec.description) {
+            const p = document.createElement('p');
+            p.className = 'sectionDesc';
+            p.textContent = sec.description;
+            header.appendChild(p);
+          }
+
+          const grid = document.createElement('div');
+          grid.className = 'grid';
+
+          (sec.fields || []).forEach(function (field) {
+            const wrap = document.createElement('div');
+            const hasCond = Boolean(field.condition && field.condition.rules && field.condition.rules.length);
+            wrap.className = 'field' + (field.width === 'full' ? ' full' : '') + (hasCond ? ' conditionalReveal' : '');
+
+            const label = document.createElement('div');
+            label.className = 'fieldLabel';
+            label.textContent = field.label;
+            if (field.required) {
+              const star = document.createElement('b');
+              star.textContent = ' *';
+              label.appendChild(star);
+            }
+            wrap.appendChild(label);
+
+            if (field.hint) {
+              const hint = document.createElement('div');
+              hint.className = 'fieldHint';
+              hint.textContent = field.hint;
+              wrap.appendChild(hint);
+            }
+
+            const ctrl = createFieldControl(field);
+            wrap.appendChild(ctrl.el);
+            grid.appendChild(wrap);
+
+            fieldDomMap.set(field.id, {
+              field: field,
+              wrap: wrap,
+              inputs: ctrl.inputs,
+              syncValue: ctrl.syncValue
+            });
+          });
+
+          secEl.appendChild(header);
+          secEl.appendChild(grid);
+          sectionsRoot.appendChild(secEl);
+          sectionDomMap.set(sec.id, { section: sec, el: secEl, numEl: num });
+        });
+
+        syncVisibilityAndProgress();
+      }
+
+      function syncVisibilityAndProgress() {
+        const vis = TF.computeVisibility(activeConfig, values);
+        let visibleSeq = 0;
+
+        (activeConfig.sections || []).forEach(function (sec) {
+          const entry = sectionDomMap.get(sec.id);
+          if (!entry) return;
+          const isSecVis = vis.visibleSectionIds.has(sec.id);
+          entry.el.classList.toggle('hidden', !isSecVis);
+          if (isSecVis) {
+            visibleSeq += 1;
+            entry.numEl.textContent = String(visibleSeq).padStart(2, '0');
+          }
+        });
+
+        let reqTotal = 0;
+        let reqDone = 0;
+
+        fieldDomMap.forEach(function (entry, id) {
+          const f = entry.field;
+          const isVis = vis.visibleFieldIds.has(id);
+          entry.wrap.classList.toggle('hidden', !isVis);
+
+          entry.inputs.forEach(function (inp) {
+            inp.disabled = !isVis;
+            if (f.type !== 'checkbox') {
+              inp.required = isVis && f.required;
+            }
+            if (f.minFromField && entry.inputs[0]) {
+              const minVal = values[f.minFromField];
+              if (minVal) entry.inputs[0].min = String(minVal);
+              else entry.inputs[0].removeAttribute('min');
+            }
+          });
+
+          if (isVis && f.required) {
+            reqTotal += 1;
+            const v = values[id];
+            const filled = Array.isArray(v) ? v.length > 0 : String(v || '').trim() !== '';
+            if (filled) reqDone += 1;
+          }
+        });
+
+        if (reqTotal > 0) {
+          progressWrap.classList.remove('hidden');
+          progressText.textContent = reqDone + ' / ' + reqTotal + ' required';
+          progressFill.style.width = Math.round((reqDone / reqTotal) * 100) + '%';
+        } else {
+          progressWrap.classList.add('hidden');
+        }
+      }
+
+      function validateVisibleRules(vis) {
+        // Validate required checkbox groups manually
+        for (const item of TF.flattenFields(activeConfig)) {
+          const f = item.field;
+          if (!vis.visibleFieldIds.has(f.id)) continue;
+          if (f.type === 'checkbox' && f.required) {
+            const arr = values[f.id];
+            if (!Array.isArray(arr) || arr.length === 0) {
+              return 'Please select at least one option for "' + f.label + '".';
+            }
+          }
+        }
+
+        // Preserve smart validation if default family breakdown fields are visible
+        if (
+          vis.visibleFieldIds.has('with_family') &&
+          values['with_family'] === 'YES' &&
+          vis.visibleFieldIds.has('family_total') &&
+          vis.visibleFieldIds.has('male_members') &&
+          vis.visibleFieldIds.has('female_members') &&
+          vis.visibleFieldIds.has('adult_members') &&
+          vis.visibleFieldIds.has('child_members')
+        ) {
+          const total = Number(values['family_total'] || 0);
+          const m = Number(values['male_members'] || 0);
+          const fe = Number(values['female_members'] || 0);
+          const a = Number(values['adult_members'] || 0);
+          const c = Number(values['child_members'] || 0);
+          if (total <= 0) return 'Total family members must be at least 1.';
+          if (m + fe !== total) return 'Male + Female count (' + (m + fe) + ') must equal Total members (' + total + ').';
+          if (a + c !== total) return 'Adults + Children count (' + (a + c) + ') must equal Total members (' + total + ').';
+        }
+
+        // Preserve departure >= arrival validation when those fields exist and are visible
+        if (
+          vis.visibleFieldIds.has('arrival_date') &&
+          vis.visibleFieldIds.has('arrival_time') &&
+          vis.visibleFieldIds.has('departure_date') &&
+          vis.visibleFieldIds.has('departure_time')
+        ) {
+          const arr = values['arrival_date'] + 'T' + values['arrival_time'];
+          const dep = values['departure_date'] + 'T' + values['departure_time'];
+          if (values['arrival_date'] && values['departure_date'] && dep < arr) {
+            return 'Departure date and time cannot be earlier than arrival.';
+          }
+        }
+
+        return null;
+      }
 
       form.addEventListener('submit', async function (e) {
         e.preventDefault();
         clearMessage();
 
-        const client = window.getSupabaseClient();
         if (!client) {
           showMessage('Supabase is not configured or failed to load.', false);
           return;
         }
 
-        const data = new FormData(form);
-        const isFamily = data.get('with_family') === 'YES';
-        const payload = {
-          place: String(data.get('place') || '').trim(),
-          district: String(data.get('district') || '').trim(),
-          state: String(data.get('state') || ''),
-          pin: String(data.get('pin') || '').trim() || null,
-          department: String(data.get('department') || ''),
-          institution: String(data.get('institution') || '').trim(),
-          designation: String(data.get('designation') || '').trim(),
-          food_preference: String(data.get('food_preference') || ''),
-          with_family: isFamily ? 'YES' : 'NO',
-          family_total: isFamily ? Number(data.get('family_total')) : 0,
-          male_members: isFamily ? Number(data.get('male_members')) : 0,
-          female_members: isFamily ? Number(data.get('female_members')) : 0,
-          adult_members: isFamily ? Number(data.get('adult_members')) : 0,
-          child_members: isFamily ? Number(data.get('child_members')) : 0,
-          arrival_date: String(data.get('arrival_date') || ''),
-          arrival_time: String(data.get('arrival_time') || ''),
-          departure_date: String(data.get('departure_date') || ''),
-          departure_time: String(data.get('departure_time') || '')
+        const vis = TF.computeVisibility(activeConfig, values);
+        const customErr = validateVisibleRules(vis);
+        if (customErr) {
+          showMessage(customErr, false);
+          return;
+        }
+
+        const answers = {};
+        const labels = {};
+        const order = [];
+        const payload = {};
+
+        TF.flattenFields(activeConfig).forEach(function (item) {
+          const f = item.field;
+          if (!vis.visibleFieldIds.has(f.id)) return;
+          const raw = values[f.id];
+          const clean = Array.isArray(raw)
+            ? raw.slice()
+            : (raw == null ? '' : String(raw).trim());
+
+          answers[f.id] = clean;
+          labels[f.id] = f.label;
+          order.push(f.id);
+
+          if (TF.LEGACY_FIELDS.has(f.id)) {
+            if (TF.NUMBER_LEGACY_FIELDS.has(f.id)) {
+              payload[f.id] = clean === '' ? 0 : Number(clean);
+            } else {
+              payload[f.id] = clean === '' ? null : clean;
+            }
+          }
+        });
+
+        payload.answers = answers;
+        payload.meta = {
+          formTitle: activeConfig.branding.title,
+          labels: labels,
+          order: order
         };
 
         submitBtn.disabled = true;
-        submitBtn.innerHTML = 'SUBMITTING&hellip; <span>&rarr;</span>';
+        submitBtnLabel.textContent = 'SUBMITTING\u2026';
 
         try {
           const result = await client.from('registrations').insert(payload);
           if (result.error) {
             showMessage('Submission failed: ' + result.error.message, false);
           } else {
-            showMessage('Registration submitted successfully. Thank you.', true);
-            form.reset();
-            departureDate.removeAttribute('min');
-            syncFamilyFields();
+            showMessage(activeConfig.branding.successMessage || 'Registration submitted successfully. Thank you.', true);
+            values = initDefaultValues(activeConfig);
+            fieldDomMap.forEach(function (entry) { entry.syncValue(); });
+            syncVisibilityAndProgress();
+            statusMsg.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
           }
         } catch (err) {
           showMessage('Submission failed: ' + (err && err.message ? err.message : 'Network error'), false);
         } finally {
           submitBtn.disabled = false;
-          submitBtn.innerHTML = 'SUBMIT REGISTRATION <span>&rarr;</span>';
+          submitBtnLabel.textContent = activeConfig.branding.submitText || 'SUBMIT REGISTRATION';
         }
       });
 
-      syncFamilyFields();
+      TF.fetchLiveFormConfig(client).then(function (cfg) {
+        renderForm(cfg);
+      });
     })();
   </script>
 </body>
