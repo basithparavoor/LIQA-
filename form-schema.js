@@ -1494,8 +1494,7 @@
     if (cleanupFn) setTimeout(cleanupFn, 1400);
   }
 
-  function buildA4SlipHtml(record, config, opts) {
-    const cfg = config || DEFAULT_FORM_CONFIG;
+  function extractSlipSummary(record, cfg, opts) {
     const o = opts || {};
     const logoSrc = o.logoSrc || cachedLogoDataUrl || 'thaiba-logo.png';
     const isDraft = Boolean(o.isDraft || (record && record.session_id && !record.id));
@@ -1518,13 +1517,102 @@
       || 'Registration Slip';
 
     const structured = buildA4Sections(record, cfg);
-    const att = structured.attending || String((record && (record.attending || record.attending_liqa)) || '').toUpperCase();
+    const flatMap = {};
+    structured.sections.forEach(function (sec) {
+      sec.items.forEach(function (it) {
+        if (it.id && !flatMap[it.id]) flatMap[it.id] = it.value;
+      });
+    });
+    const ans = (record && record.answers && typeof record.answers === 'object') ? record.answers : {};
+    function pickVal(fid) {
+      if (flatMap[fid]) return flatMap[fid];
+      if (Object.prototype.hasOwnProperty.call(ans, fid) && ans[fid] != null) return formatAnswer(ans[fid]).trim();
+      if (record && Object.prototype.hasOwnProperty.call(record, fid) && record[fid] != null) return String(record[fid]).trim();
+      return '';
+    }
+
+    const att = structured.attending || pickVal('attending_liqa').toUpperCase() || String((record && (record.attending || record.attending_liqa)) || '').toUpperCase();
     const isNotComing = att === 'NO';
+    const atMainCampus = structured.atMainCampus || pickVal('at_main_campus').toUpperCase();
+
+    const name = pickVal('full_name') || pickVal('place') || 'Guest Registrant';
+    const phone = pickVal('phone');
+    const email = pickVal('email');
+    const dept = pickVal('department');
+    const inst = pickVal('institution') || pickVal('moral_division') || pickVal('moral_unit');
+    const desig = pickVal('designation');
+    const food = pickVal('food_preference');
+    const withFam = pickVal('with_family').toUpperCase();
+    const famTotal = pickVal('family_total');
+    const arrDate = pickVal('arrival_date');
+    const arrTime = pickVal('arrival_time');
+    const place = pickVal('place');
+    const postOffice = pickVal('post_office');
+    const district = pickVal('district');
+    const state = pickVal('state');
+    const pin = pickVal('pin');
+
+    const affiliationLine = [desig, inst || dept].filter(Boolean).join(' · ') || 'Registered Member';
+    const affiliationSub = [dept && inst ? dept : '', pickVal('tgi_id') ? ('TGI ID: ' + pickVal('tgi_id')) : ''].filter(Boolean).join(' · ');
+    const contactSub = [phone, email].filter(Boolean).join(' · ');
+    const locationLine = [[place, postOffice].filter(Boolean).join(', '), [district, state].filter(Boolean).join(', '), pin].filter(Boolean).join(' · ');
+    const attendanceTitle = att === 'NO' ? 'Not Attending' : (att === 'YES' ? "Coming to Liqa'" : 'Registered');
+    const hospitalitySub = isNotComing
+      ? 'No meals / stay required'
+      : ([food || '', withFam === 'YES' ? ('Family (' + (famTotal || '1') + ' members)') : 'Individual'].filter(Boolean).join(' · ') || 'Hospitality recorded');
+    const campusTitle = isNotComing
+      ? '—'
+      : (atMainCampus === 'YES' ? 'At Main Campus' : ([arrDate, arrTime].filter(Boolean).join(' ') || 'Travel Details Submitted'));
+    const campusSub = isNotComing ? '—' : (atMainCampus === 'YES' ? 'Thaiba Baghait Campus' : (locationLine || 'Arrival Schedule'));
+
+    return {
+      cfg: cfg,
+      opts: o,
+      logoSrc: logoSrc,
+      isDraft: isDraft,
+      refCode: refCode,
+      submittedStr: submittedStr,
+      editedStr: editedStr,
+      isCheckedIn: isCheckedIn,
+      checkedInStr: checkedInStr,
+      eyebrow: eyebrow,
+      formTitle: formTitle,
+      structured: structured,
+      att: att,
+      isNotComing: isNotComing,
+      atMainCampus: atMainCampus,
+      name: name,
+      phone: phone,
+      email: email,
+      dept: dept,
+      inst: inst,
+      desig: desig,
+      food: food,
+      withFam: withFam,
+      famTotal: famTotal,
+      affiliationLine: affiliationLine,
+      affiliationSub: affiliationSub,
+      contactSub: contactSub,
+      locationLine: locationLine,
+      attendanceTitle: attendanceTitle,
+      hospitalitySub: hospitalitySub,
+      campusTitle: campusTitle,
+      campusSub: campusSub
+    };
+  }
+
+  function buildA4SlipHtml(record, config, opts) {
+    const cfg = config || DEFAULT_FORM_CONFIG;
+    const info = extractSlipSummary(record, cfg, opts);
+    const o = info.opts;
+    const isDraft = info.isDraft;
+    const refCode = info.refCode;
+    const isNotComing = info.isNotComing;
 
     let statusPillHtml = isDraft
       ? '<span class="a4StatusPill notcoming">NOT COMPLETED</span>'
       : '<span class="a4StatusPill confirmed">REGISTERED</span>';
-    if (att === 'YES') {
+    if (info.att === 'YES') {
       statusPillHtml = isDraft
         ? '<span class="a4StatusPill notcoming">NOT COMPLETED</span> <span class="a4StatusPill attending">ATTENDING</span>'
         : '<span class="a4StatusPill attending">COMING TO LIQA\'</span>';
@@ -1533,14 +1621,37 @@
         ? '<span class="a4StatusPill notcoming">NOT COMPLETED</span> <span class="a4StatusPill notcoming">NOT ATTENDING</span>'
         : '<span class="a4StatusPill notcoming">NOT ATTENDING</span>';
     }
-    if (!isNotComing && structured.atMainCampus === 'YES') {
+    if (!isNotComing && info.atMainCampus === 'YES') {
       statusPillHtml += ' <span class="a4StatusPill maincampus">MAIN CAMPUS</span>';
     }
-    if (isCheckedIn) {
+    if (info.isCheckedIn) {
       statusPillHtml += ' <span class="a4StatusPill checkedin">&#10003; CHECKED IN</span>';
     }
 
-    const sectionsHtml = structured.sections.map(function (sec, idx) {
+    const heroStripHtml = '<div class="a4HeroStrip">'
+      + '<div class="a4HeroTile">'
+      + '  <div class="a4HeroLbl">Participant</div>'
+      + '  <div class="a4HeroVal">' + escapeHtmlText(info.name) + '</div>'
+      + (info.contactSub ? '  <div class="a4HeroSub">' + escapeHtmlText(info.contactSub) + '</div>' : '')
+      + '</div>'
+      + '<div class="a4HeroTile">'
+      + '  <div class="a4HeroLbl">Affiliation</div>'
+      + '  <div class="a4HeroVal">' + escapeHtmlText(info.affiliationLine) + '</div>'
+      + (info.affiliationSub ? '  <div class="a4HeroSub">' + escapeHtmlText(info.affiliationSub) + '</div>' : '')
+      + '</div>'
+      + '<div class="a4HeroTile">'
+      + '  <div class="a4HeroLbl">Attendance &amp; Meal</div>'
+      + '  <div class="a4HeroVal">' + escapeHtmlText(info.attendanceTitle) + '</div>'
+      + '  <div class="a4HeroSub">' + escapeHtmlText(info.hospitalitySub) + '</div>'
+      + '</div>'
+      + '<div class="a4HeroTile">'
+      + '  <div class="a4HeroLbl">Campus / Arrival</div>'
+      + '  <div class="a4HeroVal">' + escapeHtmlText(info.campusTitle) + '</div>'
+      + (info.campusSub && info.campusSub !== '—' ? '  <div class="a4HeroSub">' + escapeHtmlText(info.campusSub) + '</div>' : '')
+      + '</div>'
+      + '</div>';
+
+    const sectionsHtml = info.structured.sections.map(function (sec, idx) {
       const cellsHtml = sec.items.map(function (it) {
         return '<div class="a4Cell' + (it.full ? ' full' : '') + '">'
           + '<div class="a4CellLbl">' + escapeHtmlText(it.label) + '</div>'
@@ -1566,32 +1677,32 @@
 
     const qrValue = refCode;
     const qrHtml = !isDraft
-      ? '<div class="a4QrBox">' + buildQrSvg(qrValue, 58) + '<span>' + escapeHtmlText(refCode) + '</span></div>'
+      ? '<div class="a4QrBox">' + buildQrSvg(qrValue, 72) + '<span class="a4QrScanHint">SCAN AT RECEPTION</span><span>' + escapeHtmlText(refCode) + '</span></div>'
       : '';
 
     const timeLines = [];
-    timeLines.push('<div class="a4Time">' + (isDraft ? 'Last active: ' : 'Submitted: ') + escapeHtmlText(submittedStr) + '</div>');
-    if (editedStr) {
-      timeLines.push('<div class="a4Time">Edited: ' + escapeHtmlText(editedStr) + '</div>');
+    timeLines.push('<div class="a4Time">' + (isDraft ? 'Last active: ' : 'Submitted: ') + escapeHtmlText(info.submittedStr) + '</div>');
+    if (info.editedStr) {
+      timeLines.push('<div class="a4Time">Edited: ' + escapeHtmlText(info.editedStr) + '</div>');
     }
-    if (checkedInStr) {
-      timeLines.push('<div class="a4Time a4TimeStrong">Checked in: ' + escapeHtmlText(checkedInStr) + '</div>');
+    if (info.checkedInStr) {
+      timeLines.push('<div class="a4Time a4TimeStrong">Checked in: ' + escapeHtmlText(info.checkedInStr) + '</div>');
     }
 
     return '<article class="a4Slip' + (o.pageBreakAfter ? ' a4PageBreak' : '') + '">'
       + '<div class="a4AccentBar"></div>'
       + '<header class="a4Header">'
       + '  <div class="a4BrandLeft">'
-      + '    <div class="a4LogoFrame"><img src="' + escapeHtmlText(logoSrc) + '" alt="Thaiba Garden Institutes" /></div>'
+      + '    <div class="a4LogoFrame"><img src="' + escapeHtmlText(info.logoSrc) + '" alt="Thaiba Garden Institutes" /></div>'
       + '    <div>'
-      + '      <div class="a4Eyebrow">' + escapeHtmlText(eyebrow) + '</div>'
-      + '      <h2 class="a4Title">' + escapeHtmlText(formTitle) + '</h2>'
+      + '      <div class="a4Eyebrow">' + escapeHtmlText(info.eyebrow) + '</div>'
+      + '      <h2 class="a4Title">' + escapeHtmlText(info.formTitle) + '</h2>'
       +        venueHtml
       + '    </div>'
       + '  </div>'
       + '  <div class="a4HeaderRight">'
       + '    <div class="a4MetaRight">'
-      + '      <div class="a4DocTag">' + (isDraft ? 'IN-PROGRESS / NOT COMPLETED' : 'OFFICIAL REGISTRATION RECORD') + '</div>'
+      + '      <div class="a4DocTag">' + (isDraft ? 'IN-PROGRESS / NOT COMPLETED' : 'OFFICIAL REGISTRATION PASS') + '</div>'
       + '      <div class="a4RefCode">Ref: ' + escapeHtmlText(refCode) + '</div>'
       + '      <div class="a4StatusRow">' + statusPillHtml + '</div>'
       +        timeLines.join('')
@@ -1599,22 +1710,23 @@
       +      qrHtml
       + '  </div>'
       + '</header>'
+      + heroStripHtml
       + '<div class="a4Body">' + sectionsHtml + '</div>'
       + '<footer class="a4Footer">'
-      + '  <span>' + escapeHtmlText(eyebrow) + '</span>'
-      + '  <span>Ref: ' + escapeHtmlText(refCode) + ' &bull; Printed ' + escapeHtmlText(new Date().toLocaleDateString()) + '</span>'
+      + '  <span>Show this QR pass at Thaiba Baghait Campus reception for check-in.</span>'
+      + '  <span>Ref: ' + escapeHtmlText(refCode) + ' &bull; ' + escapeHtmlText(new Date().toLocaleDateString()) + '</span>'
       + '</footer>'
       + '</article>';
   }
 
   function getA4StandalonePrintCss() {
-    return '@page{size:A4 portrait;margin:10mm 12mm;}'
+    return '@page{size:A4 portrait;margin:9mm 11mm;}'
       + '*{box-sizing:border-box;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important;}'
       + 'body{margin:0;padding:12px;background:#f6f8f5;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#272d32;}'
-      + '.a4Slip{max-width:186mm;margin:0 auto;background:#fff;border:1px solid #cdd7ce;border-radius:10px;overflow:hidden;}'
+      + '.a4Slip{max-width:186mm;margin:0 auto;background:#fff;border:1px solid #cdd7ce;border-radius:12px;overflow:hidden;box-shadow:0 12px 30px -16px rgba(15,23,42,.22);}'
       + '.a4AccentBar{height:5px;background:linear-gradient(90deg,#2a783a,#42a255,#84c87b,#afd37b);}'
-      + '.a4Header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:11px 16px;border-bottom:1.5px solid #dde5dd;background:#fbfdfb;}'
-      + '.a4BrandLeft{display:flex;align-items:center;gap:12px;min-width:0;}'
+      + '.a4Header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;padding:11px 16px;border-bottom:1.5px solid #dde5dd;background:#fbfdfb;}'
+      + '.a4BrandLeft{display:flex;align-items:center;gap:12px;min-width:0;flex:1 1 250px;}'
       + '.a4LogoFrame{width:46px;height:54px;padding:4px;border-radius:10px;background:#fff;border:1px solid #dde5dd;flex-shrink:0;display:flex;align-items:center;justify-content:center;}'
       + '.a4LogoFrame img{width:100%;height:100%;object-fit:contain;display:block;}'
       + '.a4Eyebrow{font-size:9px;font-weight:800;letter-spacing:1.3px;text-transform:uppercase;color:#42a255;margin-bottom:2px;}'
@@ -1622,9 +1734,10 @@
       + '.a4VenueLine{margin-top:4px;font-size:10.5px;color:#2a783a;font-weight:600;}'
       + '.a4HeaderRight{display:flex;align-items:flex-start;gap:10px;flex-shrink:0;}'
       + '.a4MetaRight{text-align:right;flex-shrink:0;}'
-      + '.a4QrBox{padding:4px;border:1px solid #cdd7ce;border-radius:8px;background:#fff;text-align:center;flex-shrink:0;}'
-      + '.a4QrBox svg{display:block;width:54px;height:54px;}'
-      + '.a4QrBox span{display:block;font-size:7.5px;font-weight:800;color:#4f565c;margin-top:2px;letter-spacing:0.4px;}'
+      + '.a4QrBox{padding:5px;border:1px solid #cdd7ce;border-radius:9px;background:#fff;text-align:center;flex-shrink:0;}'
+      + '.a4QrBox svg{display:block;width:68px;height:68px;margin:0 auto;}'
+      + '.a4QrBox span{display:block;font-size:7.5px;font-weight:800;color:#2a783a;margin-top:2px;letter-spacing:0.4px;}'
+      + '.a4QrBox .a4QrScanHint{font-size:6.5px;color:#6c747a;letter-spacing:0.6px;margin-top:3px;}'
       + '.a4DocTag{font-size:8.5px;font-weight:800;letter-spacing:1px;color:#6c747a;margin-bottom:3px;}'
       + '.a4RefCode{display:inline-block;padding:3px 9px;border-radius:999px;background:#eef7ef;border:1px solid #c3dec6;color:#2a783a;font-size:11px;font-weight:800;letter-spacing:0.5px;}'
       + '.a4StatusRow{margin-top:4px;display:flex;justify-content:flex-end;gap:4px;flex-wrap:wrap;}'
@@ -1633,8 +1746,13 @@
       + '.a4StatusPill.notcoming{background:#fef7e8;color:#8a5600;border:1px solid #f4deb2;}'
       + '.a4Time{margin-top:2px;font-size:9px;color:#6c747a;}'
       + '.a4TimeStrong{color:#2a783a;font-weight:700;}'
-      + '.a4Body{padding:10px 16px 12px;}'
-      + '.a4Section{margin-bottom:9px;break-inside:avoid;page-break-inside:avoid;}'
+      + '.a4HeroStrip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;padding:9px 16px;background:linear-gradient(180deg,#f2f9f3 0%,#ffffff 100%);border-bottom:1px solid #e2e8e2;}'
+      + '.a4HeroTile{padding:6px 8px;border:1px solid #d6e6d9;border-radius:8px;background:#fff;min-width:0;}'
+      + '.a4HeroLbl{font-size:8px;font-weight:800;text-transform:uppercase;letter-spacing:0.6px;color:#42a255;margin-bottom:2px;}'
+      + '.a4HeroVal{font-size:11px;font-weight:800;color:#272d32;line-height:1.25;word-break:break-word;}'
+      + '.a4HeroSub{font-size:9px;color:#6c747a;margin-top:2px;line-height:1.25;word-break:break-word;}'
+      + '.a4Body{padding:9px 16px 11px;}'
+      + '.a4Section{margin-bottom:8px;break-inside:avoid;page-break-inside:avoid;}'
       + '.a4Section:last-child{margin-bottom:0;}'
       + '.a4SecHead{display:flex;align-items:center;gap:7px;padding-bottom:4px;margin-bottom:6px;border-bottom:1px solid #e2e8e2;}'
       + '.a4SecNum{font-size:9.5px;font-weight:800;padding:1px 7px;border-radius:999px;background:#eef7ef;color:#2a783a;}'
@@ -1644,9 +1762,459 @@
       + '.a4Cell{padding:5px 8px;border:1px solid #e4ebe4;border-radius:6px;background:#fafcfa;min-width:0;}'
       + '.a4Cell.full{grid-column:1/-1;}'
       + '.a4CellLbl{font-size:8.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.5px;color:#6c747a;margin-bottom:1px;}'
-      + '.a4CellVal{font-size:11px;font-weight:700;color:#272d32;word-break:break-word;line-height:1.3;}'
-      + '.a4Footer{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 16px;border-top:1px dashed #cdd7ce;background:#fbfdfb;font-size:9.5px;color:#6c747a;font-weight:600;}'
-      + '@media print{body{padding:0;background:#fff;}.a4Slip{border-radius:0;border:1px solid #cdd7ce;max-width:100%;}}';
+      + '.a4CellVal{font-size:10.5px;font-weight:700;color:#272d32;word-break:break-word;line-height:1.3;}'
+      + '.a4Footer{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 16px;border-top:1px dashed #cdd7ce;background:#fbfdfb;font-size:9.5px;color:#6c747a;font-weight:600;}'
+      + '@media (max-width:720px){.a4MetaRight{text-align:left;}.a4StatusRow{justify-content:flex-start;}.a4HeroStrip{grid-template-columns:repeat(2,minmax(0,1fr));}.a4Grid{grid-template-columns:repeat(2,minmax(0,1fr));}}'
+      + '@media (max-width:480px){.a4HeroStrip,.a4Grid{grid-template-columns:1fr;}}'
+      + '@media print{body{padding:0;background:#fff;}.a4Slip{border-radius:0;border:1px solid #cdd7ce;box-shadow:none;max-width:100%;}.a4Header{flex-wrap:nowrap;}.a4HeroStrip{grid-template-columns:repeat(4,minmax(0,1fr));}.a4Grid{grid-template-columns:repeat(3,minmax(0,1fr));}}';
+  }
+
+  function wrapCanvasText(ctx, text, maxW, maxLines) {
+    const raw = String(text == null ? '' : text).replace(/\s+/g, ' ').trim();
+    if (!raw) return ['—'];
+    const words = raw.split(' ');
+    const lines = [];
+    let cur = '';
+    for (let i = 0; i < words.length; i += 1) {
+      let w = words[i];
+      if (ctx.measureText(w).width > maxW) {
+        if (cur) { lines.push(cur); cur = ''; }
+        let chunk = '';
+        for (let j = 0; j < w.length; j += 1) {
+          if (ctx.measureText(chunk + w[j]).width > maxW && chunk) {
+            lines.push(chunk);
+            chunk = w[j];
+          } else {
+            chunk += w[j];
+          }
+        }
+        cur = chunk;
+        continue;
+      }
+      const test = cur ? (cur + ' ' + w) : w;
+      if (ctx.measureText(test).width > maxW && cur) {
+        lines.push(cur);
+        cur = w;
+      } else {
+        cur = test;
+      }
+    }
+    if (cur) lines.push(cur);
+    if (maxLines && lines.length > maxLines) {
+      const clipped = lines.slice(0, maxLines);
+      let last = clipped[maxLines - 1];
+      while (last.length > 3 && ctx.measureText(last + '…').width > maxW) {
+        last = last.slice(0, -1);
+      }
+      clipped[maxLines - 1] = last + '…';
+      return clipped;
+    }
+    return lines;
+  }
+
+  function drawRoundedRectPath(ctx, x, y, w, h, r) {
+    const rr = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + rr, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rr);
+    ctx.arcTo(x + w, y + h, x, y + h, rr);
+    ctx.arcTo(x, y + h, x, y, rr);
+    ctx.arcTo(x, y, x + w, y, rr);
+    ctx.closePath();
+  }
+
+  async function generateReceiptPngBlob(record, config, opts) {
+    const cfg = config || DEFAULT_FORM_CONFIG;
+    const info = extractSlipSummary(record, cfg, opts);
+    const logoDataUrl = await preloadLogoDataUrl(info.logoSrc || 'thaiba-logo.png');
+
+    let logoImg = null;
+    if (logoDataUrl) {
+      logoImg = await new Promise(function (resolve) {
+        const im = new Image();
+        im.crossOrigin = 'anonymous';
+        const timer = setTimeout(function () { resolve(null); }, 1800);
+        im.onload = function () { clearTimeout(timer); resolve(im); };
+        im.onerror = function () { clearTimeout(timer); resolve(null); };
+        im.src = logoDataUrl;
+      });
+    }
+
+    const W = 1200;
+    const PAD = 48;
+    const INNER_W = W - PAD * 2;
+    const FONT = '"Plus Jakarta Sans", "DM Sans", system-ui, -apple-system, "Segoe UI", sans-serif';
+
+    const measureCanvas = document.createElement('canvas');
+    measureCanvas.width = W;
+    measureCanvas.height = 100;
+    const mctx = measureCanvas.getContext('2d');
+
+    const HERO_CARD_H = 264;
+    const STATS_H = 112;
+    const HEADER_H = 166;
+    const FOOTER_H = 92;
+
+    // Layout & measure sections into 2-column rows
+    const colGap = 16;
+    const halfCellW = (INNER_W - colGap) / 2;
+    const sectionBlocks = [];
+    let sectionsTotalH = 0;
+
+    info.structured.sections.forEach(function (sec, sIdx) {
+      const rows = [];
+      let pendingHalf = null;
+
+      sec.items.forEach(function (it) {
+        const isWide = it.full || String(it.value || '').length > 52;
+        if (isWide) {
+          if (pendingHalf) {
+            rows.push([pendingHalf]);
+            pendingHalf = null;
+          }
+          rows.push([{ item: it, full: true, w: INNER_W }]);
+        } else if (!pendingHalf) {
+          pendingHalf = { item: it, full: false, w: halfCellW };
+        } else {
+          rows.push([pendingHalf, { item: it, full: false, w: halfCellW }]);
+          pendingHalf = null;
+        }
+      });
+      if (pendingHalf) rows.push([pendingHalf]);
+
+      mctx.font = '700 20px ' + FONT;
+      const measuredRows = rows.map(function (row) {
+        let maxH = 66;
+        const cells = row.map(function (cell, cIdx) {
+          const lines = wrapCanvasText(mctx, cell.item.value, cell.w - 32, 4);
+          const h = 42 + lines.length * 26 + 10;
+          if (h > maxH) maxH = h;
+          return {
+            x: cell.full ? PAD : (PAD + cIdx * (halfCellW + colGap)),
+            w: cell.w,
+            label: String(cell.item.label || '').toUpperCase(),
+            lines: lines
+          };
+        });
+        return { h: maxH, cells: cells };
+      });
+
+      const secH = 44 + measuredRows.reduce(function (acc, r) { return acc + r.h + 10; }, 0) + 14;
+      sectionBlocks.push({
+        num: String(sIdx + 1).padStart(2, '0'),
+        title: sec.title,
+        rows: measuredRows,
+        h: secH
+      });
+      sectionsTotalH += secH;
+    });
+
+    const totalH = HEADER_H + 28 + HERO_CARD_H + 20 + STATS_H + 26 + sectionsTotalH + 16 + FOOTER_H;
+    const canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = totalH;
+    const ctx = canvas.getContext('2d');
+
+    // Background
+    ctx.fillStyle = '#f4f8f4';
+    ctx.fillRect(0, 0, W, totalH);
+
+    // Top Header Banner (Thaiba emerald gradient)
+    const hdrGrad = ctx.createLinearGradient(0, 0, W, HEADER_H);
+    hdrGrad.addColorStop(0, '#1b5528');
+    hdrGrad.addColorStop(0.55, '#2a783a');
+    hdrGrad.addColorStop(1, '#42a255');
+    ctx.fillStyle = hdrGrad;
+    ctx.fillRect(0, 0, W, HEADER_H);
+
+    // Lime bottom bar on header
+    const barGrad = ctx.createLinearGradient(0, 0, W, 0);
+    barGrad.addColorStop(0, '#84c87b');
+    barGrad.addColorStop(0.5, '#afd37b');
+    barGrad.addColorStop(1, '#e3e778');
+    ctx.fillStyle = barGrad;
+    ctx.fillRect(0, HEADER_H - 8, W, 8);
+
+    // Logo frame
+    drawRoundedRectPath(ctx, PAD, 26, 94, 106, 18);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+    if (logoImg) {
+      const ratio = Math.min(76 / logoImg.naturalWidth, 88 / logoImg.naturalHeight);
+      const dw = logoImg.naturalWidth * ratio;
+      const dh = logoImg.naturalHeight * ratio;
+      ctx.drawImage(logoImg, PAD + (94 - dw) / 2, 26 + (106 - dh) / 2, dw, dh);
+    }
+
+    // Header Title & Eyebrow
+    const txtX = PAD + 116;
+    ctx.fillStyle = '#d7f3db';
+    ctx.font = '800 15px ' + FONT;
+    ctx.fillText(info.eyebrow.toUpperCase(), txtX, 54);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '800 31px ' + FONT;
+    const titleLines = wrapCanvasText(ctx, info.formTitle, 610, 2);
+    titleLines.forEach(function (ln, i) {
+      ctx.fillText(ln, txtX, 90 + i * 34);
+    });
+
+    if (!info.isNotComing) {
+      ctx.fillStyle = '#e7f8eb';
+      ctx.font = '600 16px ' + FONT;
+      ctx.fillText('Venue: THAIBA BAGHAIT CAMPUS', txtX, 134);
+    }
+
+    // Header Right Ref Badge
+    drawRoundedRectPath(ctx, W - PAD - 270, 30, 270, 96, 18);
+    ctx.fillStyle = 'rgba(255,255,255,0.16)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.38)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#dcfce7';
+    ctx.font = '800 12px ' + FONT;
+    ctx.fillText('OFFICIAL REGISTRATION PASS', W - PAD - 135, 58);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '800 28px ' + FONT;
+    ctx.fillText(info.refCode, W - PAD - 135, 96);
+
+    ctx.fillStyle = '#e3f7e8';
+    ctx.font = '600 13px ' + FONT;
+    ctx.fillText(info.isCheckedIn ? '✓ CHECKED IN AT CAMPUS' : 'VALID FOR RECEPTION SCAN', W - PAD - 135, 117);
+    ctx.textAlign = 'left';
+
+    // Hero Participant + QR Card
+    let curY = HEADER_H + 28;
+    drawRoundedRectPath(ctx, PAD, curY, INNER_W, HERO_CARD_H, 22);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+    ctx.strokeStyle = '#c9dfc9';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Right QR Card inside Hero
+    const qrCardW = 248;
+    const qrCardX = W - PAD - qrCardW - 22;
+    const qrCardY = curY + 20;
+    const qrCardH = HERO_CARD_H - 40;
+    drawRoundedRectPath(ctx, qrCardX, qrCardY, qrCardW, qrCardH, 16);
+    ctx.fillStyle = '#f8fcf8';
+    ctx.fill();
+    ctx.strokeStyle = '#c3dec6';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+
+    if (!info.isDraft) {
+      const mat = generateQrMatrix(info.refCode);
+      const qn = mat.length;
+      const qrSize = 158;
+      const mod = qrSize / (qn + 4);
+      const qrOriginX = qrCardX + (qrCardW - qrSize) / 2;
+      const qrOriginY = qrCardY + 14;
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(qrOriginX, qrOriginY, qrSize, qrSize);
+      ctx.fillStyle = '#1f2937';
+      for (let r = 0; r < qn; r += 1) {
+        for (let c = 0; c < qn; c += 1) {
+          if (mat[r][c]) {
+            ctx.fillRect(
+              Math.floor(qrOriginX + (c + 2) * mod),
+              Math.floor(qrOriginY + (r + 2) * mod),
+              Math.ceil(mod),
+              Math.ceil(mod)
+            );
+          }
+        }
+      }
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#6c747a';
+      ctx.font = '800 11px ' + FONT;
+      ctx.fillText('SCAN AT RECEPTION', qrCardX + qrCardW / 2, qrCardY + 194);
+      ctx.fillStyle = '#2a783a';
+      ctx.font = '800 15px ' + FONT;
+      ctx.fillText(info.refCode, qrCardX + qrCardW / 2, qrCardY + 214);
+      ctx.textAlign = 'left';
+    }
+
+    // Left Hero Info
+    const leftW = INNER_W - qrCardW - 76;
+    const lx = PAD + 28;
+    ctx.fillStyle = '#42a255';
+    ctx.font = '800 13px ' + FONT;
+    ctx.fillText('PARTICIPANT DETAILS', lx, curY + 42);
+
+    ctx.fillStyle = '#1f272d';
+    ctx.font = '800 34px ' + FONT;
+    const nameLines = wrapCanvasText(ctx, info.name, leftW, 1);
+    ctx.fillText(nameLines[0], lx, curY + 84);
+
+    ctx.fillStyle = '#2a783a';
+    ctx.font = '700 19px ' + FONT;
+    const affLines = wrapCanvasText(ctx, info.affiliationLine, leftW, 1);
+    ctx.fillText(affLines[0], lx, curY + 116);
+
+    ctx.fillStyle = '#4f565c';
+    ctx.font = '500 17px ' + FONT;
+    const cLine = wrapCanvasText(ctx, info.contactSub || '—', leftW, 1);
+    ctx.fillText(cLine[0], lx, curY + 150);
+
+    const locText = wrapCanvasText(ctx, info.locationLine || '—', leftW, 1);
+    ctx.fillStyle = '#6c747a';
+    ctx.font = '500 16px ' + FONT;
+    ctx.fillText(locText[0], lx, curY + 178);
+
+    // Hero Status Pills
+    const badgeDefs = [];
+    badgeDefs.push({
+      text: info.isNotComing ? 'NOT ATTENDING' : "COMING TO LIQA'",
+      bg: info.isNotComing ? '#fef7e8' : '#eaf7ee',
+      fg: info.isNotComing ? '#8a5600' : '#2a783a',
+      bd: info.isNotComing ? '#f4deb2' : '#c3dec6'
+    });
+    if (!info.isNotComing && info.atMainCampus === 'YES') {
+      badgeDefs.push({ text: 'AT MAIN CAMPUS', bg: '#eaf7ee', fg: '#2a783a', bd: '#c3dec6' });
+    }
+    if (info.isCheckedIn) {
+      badgeDefs.push({ text: '✓ CHECKED IN', bg: '#dcfce7', fg: '#166534', bd: '#86efac' });
+    }
+    let bx = lx;
+    const by = curY + 202;
+    ctx.font = '800 14px ' + FONT;
+    badgeDefs.forEach(function (bd) {
+      const bw = ctx.measureText(bd.text).width + 28;
+      drawRoundedRectPath(ctx, bx, by, bw, 34, 17);
+      ctx.fillStyle = bd.bg;
+      ctx.fill();
+      ctx.strokeStyle = bd.bd;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.fillStyle = bd.fg;
+      ctx.fillText(bd.text, bx + 14, by + 22);
+      bx += bw + 10;
+    });
+
+    // 4 Quick Summary Tiles
+    curY += HERO_CARD_H + 20;
+    const tileGap = 14;
+    const tileW = (INNER_W - tileGap * 3) / 4;
+    const tiles = [
+      { lbl: 'ATTENDANCE', val: info.attendanceTitle },
+      { lbl: 'FOOD & GROUP', val: info.isNotComing ? '—' : (info.hospitalitySub || 'Registered') },
+      { lbl: 'CAMPUS / ARRIVAL', val: info.campusTitle },
+      { lbl: 'SUBMITTED ON', val: new Date((record && (record.created_at || record.submittedAt)) || Date.now()).toLocaleDateString() }
+    ];
+    tiles.forEach(function (tl, idx) {
+      const tx = PAD + idx * (tileW + tileGap);
+      drawRoundedRectPath(ctx, tx, curY, tileW, STATS_H, 16);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+      ctx.strokeStyle = '#dbe6dc';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      ctx.fillStyle = '#42a255';
+      ctx.font = '800 12px ' + FONT;
+      ctx.fillText(tl.lbl, tx + 16, curY + 30);
+
+      ctx.fillStyle = '#272d32';
+      ctx.font = '700 17px ' + FONT;
+      const vLines = wrapCanvasText(ctx, tl.val, tileW - 32, 2);
+      vLines.forEach(function (vl, li) {
+        ctx.fillText(vl, tx + 16, curY + 58 + li * 22);
+      });
+    });
+
+    // Dynamic Sections
+    curY += STATS_H + 26;
+    sectionBlocks.forEach(function (sec) {
+      // Section Pill + Header
+      drawRoundedRectPath(ctx, PAD, curY + 2, 42, 28, 14);
+      ctx.fillStyle = '#eaf7ee';
+      ctx.fill();
+      ctx.fillStyle = '#2a783a';
+      ctx.font = '800 14px ' + FONT;
+      ctx.textAlign = 'center';
+      ctx.fillText(sec.num, PAD + 21, curY + 21);
+      ctx.textAlign = 'left';
+
+      ctx.fillStyle = '#272d32';
+      ctx.font = '800 20px ' + FONT;
+      ctx.fillText(sec.title, PAD + 54, curY + 23);
+
+      ctx.strokeStyle = '#dce5dd';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(PAD, curY + 36);
+      ctx.lineTo(W - PAD, curY + 36);
+      ctx.stroke();
+
+      let ry = curY + 44;
+      sec.rows.forEach(function (row) {
+        row.cells.forEach(function (cell) {
+          drawRoundedRectPath(ctx, cell.x, ry, cell.w, row.h, 12);
+          ctx.fillStyle = '#ffffff';
+          ctx.fill();
+          ctx.strokeStyle = '#e2e8e2';
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+
+          ctx.fillStyle = '#6c747a';
+          ctx.font = '700 12px ' + FONT;
+          ctx.fillText(cell.label, cell.x + 16, ry + 24);
+
+          ctx.fillStyle = '#272d32';
+          ctx.font = '700 19px ' + FONT;
+          cell.lines.forEach(function (ln, li) {
+            ctx.fillText(ln, cell.x + 16, ry + 52 + li * 26);
+          });
+        });
+        ry += row.h + 10;
+      });
+      curY += sec.h;
+    });
+
+    // Footer Strip
+    const fy = totalH - FOOTER_H;
+    ctx.fillStyle = '#eef5ef';
+    ctx.fillRect(0, fy, W, FOOTER_H);
+    ctx.strokeStyle = '#cde0cf';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(0, fy);
+    ctx.lineTo(W, fy);
+    ctx.stroke();
+
+    ctx.fillStyle = '#2a783a';
+    ctx.font = '700 16px ' + FONT;
+    ctx.fillText('Show this QR receipt at Thaiba Baghait Campus reception for check-in.', PAD, fy + 38);
+    ctx.fillStyle = '#5c666d';
+    ctx.font = '600 14px ' + FONT;
+    const footerMeta = 'Submitted: ' + info.submittedStr
+      + (info.editedStr ? ('  ·  Updated: ' + info.editedStr) : '')
+      + (info.checkedInStr ? ('  ·  Checked in: ' + info.checkedInStr) : '');
+    ctx.fillText(footerMeta, PAD, fy + 66);
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#2a783a';
+    ctx.font = '800 15px ' + FONT;
+    ctx.fillText('Ref: ' + info.refCode, W - PAD, fy + 38);
+    ctx.fillStyle = '#6c747a';
+    ctx.font = '600 13px ' + FONT;
+    ctx.fillText(info.eyebrow, W - PAD, fy + 66);
+    ctx.textAlign = 'left';
+
+    const blob = await new Promise(function (resolve) {
+      canvas.toBlob(function (b) { resolve(b); }, 'image/png', 1.0);
+    });
+    return {
+      blob: blob,
+      filename: 'thaiba-receipt-' + info.refCode.toLowerCase().replace(/[^a-z0-9_-]/g, '') + '.png',
+      refCode: info.refCode
+    };
   }
 
   global.ThaibaForm = {
@@ -1676,6 +2244,7 @@
     buildQrSvg: buildQrSvg,
     preloadLogoDataUrl: preloadLogoDataUrl,
     waitForPrintImagesAndPrint: waitForPrintImagesAndPrint,
-    getA4StandalonePrintCss: getA4StandalonePrintCss
+    getA4StandalonePrintCss: getA4StandalonePrintCss,
+    generateReceiptPngBlob: generateReceiptPngBlob
   };
 })(window);

@@ -1949,9 +1949,9 @@ td small {
 }
 
 .a4QrBox {
-  padding: 4px;
+  padding: 5px;
   border: 1px solid #cdd7ce;
-  border-radius: 8px;
+  border-radius: 9px;
   background: #ffffff;
   text-align: center;
   flex-shrink: 0;
@@ -1959,16 +1959,24 @@ td small {
 
 .a4QrBox svg {
   display: block;
-  width: 56px;
-  height: 56px;
+  width: 72px;
+  height: 72px;
+  margin: 0 auto;
 }
 
 .a4QrBox span {
   display: block;
   font: 800 7.5px 'Plus Jakarta Sans', sans-serif;
-  color: var(--muted);
+  color: var(--green-deep);
   margin-top: 2px;
   letter-spacing: 0.4px;
+}
+
+.a4QrBox .a4QrScanHint {
+  font-size: 6.5px;
+  color: var(--muted);
+  margin-top: 3px;
+  letter-spacing: 0.6px;
 }
 
 .a4TimeStrong {
@@ -2029,6 +2037,89 @@ td small {
   margin-top: 4px;
   font-size: 10.5px;
   color: var(--muted);
+}
+
+.a4HeroStrip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  padding: 10px 18px;
+  background: linear-gradient(180deg, #f2f9f3 0%, #ffffff 100%);
+  border-bottom: 1px solid #e2e8e2;
+}
+
+.a4HeroTile {
+  padding: 7px 9px;
+  border: 1px solid #d6e6d9;
+  border-radius: 9px;
+  background: #ffffff;
+  min-width: 0;
+}
+
+.a4HeroLbl {
+  font: 800 8.5px 'Plus Jakarta Sans', sans-serif;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  color: var(--green);
+  margin-bottom: 2px;
+}
+
+.a4HeroVal {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--ink);
+  line-height: 1.25;
+  word-break: break-word;
+}
+
+.a4HeroSub {
+  font-size: 9.5px;
+  color: var(--muted);
+  margin-top: 2px;
+  line-height: 1.25;
+  word-break: break-word;
+}
+
+.submittedQrPass {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  text-align: left;
+  padding: 12px 16px;
+  margin: 0 auto 18px;
+  max-width: 440px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #f3faf4 0%, #ffffff 100%);
+  border: 1.5px solid #c3dec6;
+  box-shadow: 0 10px 24px -16px rgba(42, 120, 58, 0.35);
+}
+
+.submittedQuickQrBox {
+  padding: 5px;
+  border-radius: 10px;
+  border: 1px solid #cdd7ce;
+  background: #ffffff;
+  flex-shrink: 0;
+}
+
+.submittedQuickQrBox svg {
+  display: block;
+  width: 76px;
+  height: 76px;
+}
+
+.submittedQrMeta {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.submittedQrNote {
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--ink-soft);
 }
 
 .a4Body {
@@ -2130,14 +2221,21 @@ td small {
   .a4StatusRow {
     justify-content: flex-start;
   }
+  .a4HeroStrip,
   .a4Grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
 @media (max-width: 480px) {
+  .a4HeroStrip,
   .a4Grid {
     grid-template-columns: 1fr;
+  }
+  .submittedQrPass {
+    width: 100%;
+    padding: 11px 12px;
+    gap: 11px;
   }
 }
 
@@ -2200,11 +2298,7 @@ td small {
   }
 
   body.printing-responder-slip .shell > .top,
-  body.printing-responder-slip #submittedView > .stateBadge,
-  body.printing-responder-slip #submittedView > .stateHeading,
-  body.printing-responder-slip #submittedView > .stateMessage,
-  body.printing-responder-slip #submittedView > .stateSubMeta,
-  body.printing-responder-slip #submittedView > div:has(#submittedRefChip) {
+  body.printing-responder-slip #submittedView > *:not(#submittedDetailsWrap) {
     display: none !important;
   }
 
@@ -2255,6 +2349,16 @@ td small {
 
   .a4StatusRow {
     justify-content: flex-end !important;
+  }
+
+  .a4HeroStrip {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    padding: 8px 16px !important;
+    gap: 6px !important;
+  }
+
+  .a4HeroTile {
+    padding: 5px 7px !important;
   }
 
   .a4Body {

@@ -47,13 +47,18 @@
       <h2 class="stateHeading">Registration Submitted</h2>
       <p id="submittedMsg" class="stateMessage">Registration submitted successfully. Thank you.</p>
       <p id="submittedMeta" class="stateSubMeta"></p>
-      <div style="margin-bottom: 18px;">
-        <span id="submittedRefChip" class="refChip hidden"></span>
+      <div id="submittedPassPreview" class="submittedQrPass hidden">
+        <div id="submittedQuickQr" class="submittedQuickQrBox"></div>
+        <div class="submittedQrMeta">
+          <span id="submittedRefChip" class="refChip"></span>
+          <div class="submittedQrNote">Show this QR pass at <strong>Thaiba Baghait Campus</strong> reception for quick check-in.</div>
+        </div>
       </div>
       <div class="stateActions">
-        <button id="toggleDetailsBtn" class="btn btnPrimary" type="button">View Submitted Details</button>
+        <button id="downloadReceiptBtn" class="btn btnPrimary" type="button">Download Receipt (PNG)</button>
         <button id="printSummaryBtn" class="btn" type="button">Print / Save PDF</button>
-        <button id="downloadReceiptBtn" class="btn" type="button">Download Receipt</button>
+        <button id="shareReceiptBtn" class="btn hidden" type="button">Share Pass</button>
+        <button id="toggleDetailsBtn" class="btn" type="button">View Full Slip</button>
         <button id="editAgainBtn" class="btn hidden" type="button">Edit Details Again</button>
       </div>
       <div id="submittedDetailsWrap" class="submittedDetailsWrap hidden"></div>
@@ -97,10 +102,13 @@
       const submittedHeading = submittedView.querySelector('.stateHeading');
       const submittedMsg = document.getElementById('submittedMsg');
       const submittedMeta = document.getElementById('submittedMeta');
+      const submittedPassPreview = document.getElementById('submittedPassPreview');
+      const submittedQuickQr = document.getElementById('submittedQuickQr');
       const submittedRefChip = document.getElementById('submittedRefChip');
       const toggleDetailsBtn = document.getElementById('toggleDetailsBtn');
       const printSummaryBtn = document.getElementById('printSummaryBtn');
       const downloadReceiptBtn = document.getElementById('downloadReceiptBtn');
+      const shareReceiptBtn = document.getElementById('shareReceiptBtn');
       const editAgainBtn = document.getElementById('editAgainBtn');
       const submittedDetailsWrap = document.getElementById('submittedDetailsWrap');
       const closedView = document.getElementById('closedView');
@@ -1428,7 +1436,13 @@
 
         const refText = snapshot.refCode ? ('Ref: ' + snapshot.refCode) : 'Confirmed';
         submittedRefChip.textContent = refText;
-        submittedRefChip.classList.toggle('hidden', !snapshot.refCode);
+        submittedPassPreview.classList.toggle('hidden', !snapshot.refCode);
+        if (submittedQuickQr) {
+          submittedQuickQr.innerHTML = snapshot.refCode ? TF.buildQrSvg(snapshot.refCode, 76) : '';
+        }
+
+        const canNativeFileShare = Boolean(navigator.share && navigator.canShare);
+        if (shareReceiptBtn) shareReceiptBtn.classList.toggle('hidden', !canNativeFileShare);
 
         renderSubmittedDetails(snapshot);
         TF.preloadLogoDataUrl('thaiba-logo.png').then(function (dataUrl) {
@@ -1437,7 +1451,7 @@
           }
         });
         submittedDetailsWrap.classList.add('hidden');
-        toggleDetailsBtn.textContent = 'View Submitted Details';
+        toggleDetailsBtn.textContent = 'View Full Slip';
       }
 
       function escapeHtml(str) {
@@ -1448,24 +1462,80 @@
           .replaceAll('"', '&quot;');
       }
 
-      async function downloadReceiptFile() {
-        if (!activeSnapshot) return;
-        const refStr = activeSnapshot.refCode || 'CONFIRMED';
+      async function downloadHtmlReceiptFallback(refStr) {
         const logoSrc = await TF.preloadLogoDataUrl('thaiba-logo.png');
         const slipHtml = TF.buildA4SlipHtml(activeSnapshot, activeConfig, { logoSrc: logoSrc });
-
         const docHtml = '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
           + '<title>Thaiba Registration Receipt - ' + escapeHtml(refStr) + '</title>'
           + '<style>' + TF.getA4StandalonePrintCss() + '</style>'
           + '</head><body>' + slipHtml + '</body></html>';
-
         const blob = new Blob([docHtml], { type: 'text/html;charset=utf-8' });
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
         a.download = 'thaiba-registration-' + refStr.toLowerCase() + '.html';
         a.click();
-        URL.revokeObjectURL(url);
+        setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+      }
+
+      async function downloadReceiptFile() {
+        if (!activeSnapshot) return;
+        const origText = downloadReceiptBtn.textContent;
+        downloadReceiptBtn.disabled = true;
+        downloadReceiptBtn.textContent = 'Preparing Receipt\u2026';
+        try {
+          if (TF.generateReceiptPngBlob) {
+            const res = await TF.generateReceiptPngBlob(activeSnapshot, activeConfig, { logoSrc: 'thaiba-logo.png' });
+            if (res && res.blob) {
+              const url = URL.createObjectURL(res.blob);
+              const a = document.createElement('a');
+              a.href = url;
+              a.download = res.filename;
+              document.body.appendChild(a);
+              a.click();
+              document.body.removeChild(a);
+              setTimeout(function () { URL.revokeObjectURL(url); }, 2500);
+              downloadReceiptBtn.textContent = 'Receipt Saved \u2713';
+              setTimeout(function () { downloadReceiptBtn.textContent = origText; }, 2200);
+              return;
+            }
+          }
+          await downloadHtmlReceiptFallback(activeSnapshot.refCode || 'CONFIRMED');
+        } catch (_err) {
+          await downloadHtmlReceiptFallback(activeSnapshot.refCode || 'CONFIRMED');
+        } finally {
+          downloadReceiptBtn.disabled = false;
+          if (downloadReceiptBtn.textContent === 'Preparing Receipt\u2026') {
+            downloadReceiptBtn.textContent = origText;
+          }
+        }
+      }
+
+      async function shareReceiptFile() {
+        if (!activeSnapshot || !navigator.share) return;
+        const origText = shareReceiptBtn.textContent;
+        shareReceiptBtn.disabled = true;
+        shareReceiptBtn.textContent = 'Preparing\u2026';
+        try {
+          const res = await TF.generateReceiptPngBlob(activeSnapshot, activeConfig, { logoSrc: 'thaiba-logo.png' });
+          if (res && res.blob && typeof File === 'function') {
+            const file = new File([res.blob], res.filename, { type: 'image/png' });
+            if (!navigator.canShare || navigator.canShare({ files: [file] })) {
+              await navigator.share({
+                title: 'Thaiba Registration Pass - ' + res.refCode,
+                text: 'Thaiba Registration Receipt (Ref: ' + res.refCode + ')',
+                files: [file]
+              });
+              return;
+            }
+          }
+          await downloadReceiptFile();
+        } catch (_err) {
+          // User cancelled share sheet or fallback needed
+        } finally {
+          shareReceiptBtn.disabled = false;
+          shareReceiptBtn.textContent = origText;
+        }
       }
 
       function showClosedView(cfg) {
@@ -1486,14 +1556,14 @@
 
       toggleDetailsBtn.addEventListener('click', function () {
         const isHidden = submittedDetailsWrap.classList.toggle('hidden');
-        toggleDetailsBtn.textContent = isHidden ? 'View Submitted Details' : 'Hide Submitted Details';
+        toggleDetailsBtn.textContent = isHidden ? 'View Full Slip' : 'Hide Full Slip';
       });
 
       printSummaryBtn.addEventListener('click', async function () {
         const logoUrl = await TF.preloadLogoDataUrl('thaiba-logo.png');
         if (activeSnapshot) renderSubmittedDetails(activeSnapshot, logoUrl);
         submittedDetailsWrap.classList.remove('hidden');
-        toggleDetailsBtn.textContent = 'Hide Submitted Details';
+        toggleDetailsBtn.textContent = 'Hide Full Slip';
         document.body.classList.add('printing-responder-slip');
         function cleanupPrint() {
           document.body.classList.remove('printing-responder-slip');
@@ -1506,6 +1576,7 @@
       TF.preloadLogoDataUrl('thaiba-logo.png');
 
       downloadReceiptBtn.addEventListener('click', downloadReceiptFile);
+      if (shareReceiptBtn) shareReceiptBtn.addEventListener('click', shareReceiptFile);
 
       editAgainBtn.addEventListener('click', function () {
         if (!selfEditRecord) return;
