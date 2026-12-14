@@ -2288,6 +2288,7 @@
                 const opts = TF.getDependentOptions(f, pVal);
                 if (pVal && opts.length === 0) {
                   const ti = document.createElement('input');
+                  ti.type = 'text';
                   ti.placeholder = 'Enter ' + f.label.toLowerCase();
                   ti.value = previewValues[f.id] || '';
                   ti.addEventListener('input', function () { previewValues[f.id] = ti.value; });
@@ -2295,9 +2296,10 @@
                 } else {
                   const s = document.createElement('select');
                   s.disabled = !pVal;
+                  const parentLabel = f.parentFieldId === 'department' ? 'department' : (f.parentFieldId || 'option');
                   const b = document.createElement('option');
                   b.value = '';
-                  b.textContent = pVal ? (f.placeholder || 'Select...') : 'Select state first';
+                  b.textContent = pVal ? (f.placeholder || 'Select...') : ('Select ' + parentLabel + ' first');
                   s.appendChild(b);
                   opts.forEach(function (opt) {
                     const o = document.createElement('option');
@@ -2305,6 +2307,9 @@
                     o.textContent = opt;
                     s.appendChild(o);
                   });
+                  if (opts.length === 1 && !previewValues[f.id]) {
+                    previewValues[f.id] = opts[0];
+                  }
                   s.value = previewValues[f.id] || '';
                   s.addEventListener('change', function () {
                     previewValues[f.id] = s.value;
@@ -2328,6 +2333,10 @@
                 s.addEventListener('change', function () {
                   previewValues[f.id] = s.value;
                   if (f.id === 'state') previewValues['district'] = '';
+                  if (f.id === 'department') {
+                    previewValues['institution'] = '';
+                    previewValues['designation'] = '';
+                  }
                   renderPreview();
                 });
                 wrap.appendChild(s);

@@ -177,6 +177,57 @@
     ]
   };
 
+  const INSTITUTIONS_BY_DEPARTMENT = {
+    'COLLEGE OF INTEGRATED STUDIES': [
+      'TGCIS CHOUMINI',
+      'TGCIS MAJHIKANDA',
+      'TGCIS BISFI'
+    ],
+    'MODEL ACADEMY': [
+      'MODEL ACADEMY SAMSI',
+      'MODEL ACADEMY KONAR',
+      'MODEL ACADEMY CHAKOLIA'
+    ],
+    'GROUP OF SCHOOLS': [
+      'TPS MAJHIKANDA',
+      'TPS GODDA',
+      'TPS ANTLA',
+      'TPS BALESHWAR',
+      'TPS KASBAGOLA',
+      'TPS RAIGANJ',
+      'TPS MALLIKPUR',
+      'NKPS CUTTACK',
+      'MODEL SCHOOL BAGHAIT'
+    ],
+    'DAURA': [
+      'DAURA MAJHIKANDA'
+    ],
+    'QURANIC SCHOOLS': [
+      'TSQ BAGHAIT',
+      'TSQ MALLIKPUR'
+    ]
+  };
+
+  const DESIGNATIONS_BY_DEPARTMENT = {
+    'DIRECTORATE': [
+      'FOUNDER CUM DIRECTOR',
+      'JOINT DIRECTOR',
+      'PRO',
+      'HR ASSISTANT',
+      'GRO',
+      'PROJECT MANAGER',
+      'ACADEMIC DIRECTOR',
+      'FINANCE MANAGER',
+      'ACCOUNTANT',
+      'PROJECT COORDINATOR',
+      'MEDIA MANAGER',
+      'MEDIA COORDINATOR',
+      'VEHICLE & MAINTENANCE MANAGER',
+      'GENERAL MANAGER',
+      'CANTEEN MANAGER'
+    ]
+  };
+
   const DEFAULT_FORM_CONFIG = {
     version: 3,
     branding: {
@@ -344,6 +395,7 @@
               'MODEL ACADEMY',
               'MORAL ACADEMY',
               'GROUP OF SCHOOLS',
+              'DAURA',
               'QURANIC SCHOOLS',
               'COHI'
             ],
@@ -351,23 +403,28 @@
           },
           {
             id: 'institution',
-            type: 'text',
+            type: 'dependent_select',
             label: 'Institution',
-            placeholder: 'Institution name',
+            placeholder: 'Select institution',
             hint: '',
             required: true,
             width: 'half',
+            parentFieldId: 'department',
             options: [],
-            condition: null
+            condition: {
+              mode: 'all',
+              rules: [{ fieldId: 'department', operator: 'not_equals', value: 'DIRECTORATE' }]
+            }
           },
           {
             id: 'designation',
-            type: 'text',
+            type: 'dependent_select',
             label: 'Designation',
-            placeholder: 'Your designation',
+            placeholder: 'Select designation',
             hint: '',
             required: true,
             width: 'half',
+            parentFieldId: 'department',
             options: [],
             condition: null
           },
@@ -701,7 +758,13 @@
 
   function getDependentOptions(field, parentValue) {
     if (!field) return [];
-    const map = field.optionsMap || (field.parentFieldId === 'state' ? INDIA_DISTRICTS_BY_STATE : null);
+    let map = field.optionsMap || null;
+    if (!map) {
+      if (field.parentFieldId === 'state') map = INDIA_DISTRICTS_BY_STATE;
+      else if (field.parentFieldId === 'department') {
+        map = field.id === 'designation' ? DESIGNATIONS_BY_DEPARTMENT : INSTITUTIONS_BY_DEPARTMENT;
+      }
+    }
     if (!map || !parentValue) return [];
     const key = String(parentValue).trim();
     if (Array.isArray(map[key])) return map[key];
@@ -886,6 +949,8 @@
   global.ThaibaForm = {
     DEFAULT_FORM_CONFIG: DEFAULT_FORM_CONFIG,
     INDIA_DISTRICTS_BY_STATE: INDIA_DISTRICTS_BY_STATE,
+    INSTITUTIONS_BY_DEPARTMENT: INSTITUTIONS_BY_DEPARTMENT,
+    DESIGNATIONS_BY_DEPARTMENT: DESIGNATIONS_BY_DEPARTMENT,
     LEGACY_FIELDS: LEGACY_FIELDS,
     NUMBER_LEGACY_FIELDS: NUMBER_LEGACY_FIELDS,
     clone: clone,

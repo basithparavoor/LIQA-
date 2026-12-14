@@ -360,10 +360,11 @@
               }
 
               sel.innerHTML = '';
+              const parentLabel = pId === 'department' ? 'department' : (pId || 'option');
               const blank = document.createElement('option');
               blank.value = '';
               blank.textContent = !pVal
-                ? 'Select state first'
+                ? ('Select ' + parentLabel + ' first')
                 : (field.placeholder || ('Select ' + field.label.toLowerCase()));
               sel.appendChild(blank);
 
@@ -373,7 +374,12 @@
                 o.textContent = opt;
                 sel.appendChild(o);
               });
-              sel.value = '';
+              if (opts.length === 1) {
+                sel.value = opts[0];
+                values[id] = opts[0];
+              } else {
+                sel.value = '';
+              }
             }
           }
 
