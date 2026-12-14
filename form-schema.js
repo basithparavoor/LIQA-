@@ -199,8 +199,8 @@
       'NKPS CUTTACK',
       'MODEL SCHOOL BAGHAIT'
     ],
-    'DAURA': [
-      'DAURA MAJHIKANDA'
+    'DAWRA AL HADITH': [
+      'DAWRA MAJHIKANDA'
     ],
     'QURANIC SCHOOLS': [
       'TSQ BAGHAIT',
@@ -410,7 +410,7 @@
               'MODEL ACADEMY',
               'MORAL ACADEMY',
               'GROUP OF SCHOOLS',
-              'DAURA',
+              'DAWRA AL HADITH',
               'QURANIC SCHOOLS',
               'COHI'
             ],
