@@ -88,7 +88,7 @@ grant usage on schema public to anon, authenticated;
 grant insert on table public.registrations to anon, authenticated;
 grant select, update, delete on table public.registrations to authenticated;
 
--- Public users can submit registrations only while registration is open (no endAt or now() <= endAt).
+-- Public users can submit non-empty registrations only while registration is open (no endAt or now() <= endAt).
 drop policy if exists "Public can submit registrations" on public.registrations;
 create policy "Public can submit registrations"
   on public.registrations for insert to anon, authenticated
@@ -100,6 +100,17 @@ create policy "Public can submit registrations"
         where fc.id = 'default'
       ),
       true
+    )
+    and (
+      nullif(trim(coalesce(full_name, answers ->> 'full_name', '')), '') is not null
+      or nullif(trim(coalesce(phone, answers ->> 'phone', '')), '') is not null
+      or nullif(trim(coalesce(email, answers ->> 'email', '')), '') is not null
+      or nullif(trim(coalesce(place, answers ->> 'place', '')), '') is not null
+      or exists (
+        select 1
+        from jsonb_each_text(coalesce(answers, '{}'::jsonb)) as kv(k, v)
+        where nullif(trim(v), '') is not null
+      )
     )
   );
 

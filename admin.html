@@ -1643,7 +1643,7 @@
             const tdReg = document.createElement('td');
             const p1 = document.createElement('div');
             p1.className = 'cellPrimary';
-            p1.textContent = fullName || place || 'Registrant';
+            p1.textContent = fullName || email || phone || place || 'Untitled Entry';
             const s1 = document.createElement('div');
             s1.className = 'cellSecondary';
             s1.textContent = [desig, new Date(r.created_at).toLocaleDateString()].filter(Boolean).join(' · ');

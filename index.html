@@ -29,7 +29,7 @@
       </div>
     </div>
 
-    <form id="regForm" class="panel">
+    <form id="regForm" class="panel" novalidate>
       <div id="formSections">
         <p class="empty">Loading registration form&hellip;</p>
       </div>
@@ -1006,15 +1006,50 @@
       }
 
       function validateVisibleRules(vis) {
+        let hasAnyEnteredValue = false;
+
         for (const item of TF.flattenFields(activeConfig)) {
           const f = item.field;
           if (!vis.visibleFieldIds.has(f.id)) continue;
-          if (f.type === 'checkbox' && f.required) {
-            const arr = values[f.id];
-            if (!Array.isArray(arr) || arr.length === 0) {
-              return 'Please select at least one option for "' + f.label + '".';
+
+          const raw = values[f.id];
+          const clean = Array.isArray(raw) ? raw : String(raw == null ? '' : raw).trim();
+          const hasValue = Array.isArray(clean) ? clean.length > 0 : clean !== '';
+
+          if (hasValue) {
+            const defStr = f.defaultValue === undefined || f.defaultValue === null ? '' : String(f.defaultValue);
+            if (!(f.type === 'number' && !Array.isArray(clean) && clean === defStr)) {
+              hasAnyEnteredValue = true;
             }
           }
+
+          if (f.required) {
+            if (f.type === 'checkbox') {
+              if (!Array.isArray(clean) || clean.length === 0) {
+                return { message: 'Please select at least one option for "' + f.label + '".', fieldId: f.id };
+              }
+            } else if (!hasValue) {
+              const verb = ['select', 'dependent_select', 'post_office', 'radio'].includes(f.type) ? 'select' : 'enter';
+              return { message: 'Please ' + verb + ' "' + f.label + '".', fieldId: f.id };
+            }
+          }
+
+          if (hasValue && !Array.isArray(clean)) {
+            if (f.type === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean)) {
+              return { message: 'Please enter a valid email address for "' + f.label + '".', fieldId: f.id };
+            }
+            if (f.pattern) {
+              try {
+                if (!new RegExp('^' + f.pattern + '$').test(clean)) {
+                  return { message: 'Please enter a valid ' + f.label + '.', fieldId: f.id };
+                }
+              } catch (_e) {}
+            }
+          }
+        }
+
+        if (!hasAnyEnteredValue) {
+          return { message: 'Please fill in your registration details before submitting.', fieldId: 'full_name' };
         }
 
         if (
@@ -1031,9 +1066,9 @@
           const fe = Number(values['female_members'] || 0);
           const a = Number(values['adult_members'] || 0);
           const c = Number(values['child_members'] || 0);
-          if (total <= 0) return 'Total family members must be at least 1.';
-          if (m + fe !== total) return 'Male + Female count (' + (m + fe) + ') must equal Total members (' + total + ').';
-          if (a + c !== total) return 'Adults + Children count (' + (a + c) + ') must equal Total members (' + total + ').';
+          if (total <= 0) return { message: 'Total family members must be at least 1.', fieldId: 'family_total' };
+          if (m + fe !== total) return { message: 'Male + Female count (' + (m + fe) + ') must equal Total members (' + total + ').', fieldId: 'male_members' };
+          if (a + c !== total) return { message: 'Adults + Children count (' + (a + c) + ') must equal Total members (' + total + ').', fieldId: 'adult_members' };
         }
 
         if (
@@ -1045,11 +1080,24 @@
           const arr = values['arrival_date'] + 'T' + values['arrival_time'];
           const dep = values['departure_date'] + 'T' + values['departure_time'];
           if (values['arrival_date'] && values['departure_date'] && dep < arr) {
-            return 'Departure date and time cannot be earlier than arrival.';
+            return { message: 'Departure date and time cannot be earlier than arrival.', fieldId: 'departure_date' };
           }
         }
 
         return null;
+      }
+
+      function focusInvalidField(fieldId) {
+        fieldDomMap.forEach(function (entry) {
+          entry.wrap.classList.remove('fieldInvalid');
+        });
+        if (!fieldId || !fieldDomMap.has(fieldId)) return;
+        const entry = fieldDomMap.get(fieldId);
+        entry.wrap.classList.add('fieldInvalid');
+        try {
+          entry.wrap.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        } catch (_e) {}
+        setTimeout(function () { entry.wrap.classList.remove('fieldInvalid'); }, 3500);
       }
 
       form.addEventListener('submit', async function (e) {
@@ -1064,7 +1112,8 @@
         const vis = TF.computeVisibility(activeConfig, values);
         const customErr = validateVisibleRules(vis);
         if (customErr) {
-          showMessage(customErr, false);
+          showMessage(customErr.message, false);
+          focusInvalidField(customErr.fieldId);
           return;
         }
 
