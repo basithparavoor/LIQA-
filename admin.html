@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Thaiba | Admin Dashboard</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <main id="configError" class="adminShell hidden">
+    <p>Configure Supabase settings in <code>supabase-config.js</code> first.</p>
+  </main>
+
+  <main id="loginView" class="adminShell hidden">
+    <a href="index.html">&larr; Public form</a>
+    <form id="loginForm" class="login panel">
+      <p class="eyebrow">RESTRICTED ACCESS</p>
+      <h1>Admin sign in</h1>
+      <label class="field">
+        <span>Email</span>
+        <input id="emailInput" type="email" required />
+      </label>
+      <label class="field">
+        <span>Password</span>
+        <input id="passwordInput" type="password" required />
+      </label>
+      <p id="loginMsg" class="error hidden"></p>
+      <button id="loginBtn" class="submit" type="submit">SIGN IN</button>
+    </form>
+  </main>
+
+  <main id="dashView" class="adminShell hidden">
+    <header class="adminHead">
+      <div>
+        <p class="eyebrow">THAIBA &bull; ADMINISTRATION</p>
+        <h1>Registration records</h1>
+        <p id="totalCount" class="sub">0 total submissions</p>
+      </div>
+      <div class="actions">
+        <button id="refreshBtn" type="button">Refresh</button>
+        <button id="csvBtn" type="button" disabled>Export CSV</button>
+        <button id="signOutBtn" type="button">Sign out</button>
+      </div>
+    </header>
+
+    <input id="searchInput" class="search" placeholder="Search place, district, institution, department&hellip;" />
+    <p id="dashMsg" class="error hidden"></p>
+
+    <div class="tableWrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Submitted</th>
+            <th>Place</th>
+            <th>District / State</th>
+            <th>Department</th>
+            <th>Institution</th>
+            <th>Designation</th>
+            <th>Food</th>
+            <th>Family</th>
+            <th>Arrival</th>
+            <th>Departure</th>
+          </tr>
+        </thead>
+        <tbody id="tableBody"></tbody>
+      </table>
+      <p id="emptyMsg" class="empty hidden">No registrations found.</p>
+    </div>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="supabase-config.js"></script>
+  <script>
+    (function () {
+      const configError = document.getElementById('configError');
+      const loginView = document.getElementById('loginView');
+      const dashView = document.getElementById('dashView');
+      const loginForm = document.getElementById('loginForm');
+      const emailInput = document.getElementById('emailInput');
+      const passwordInput = document.getElementById('passwordInput');
+      const loginMsg = document.getElementById('loginMsg');
+      const loginBtn = document.getElementById('loginBtn');
+      const totalCount = document.getElementById('totalCount');
+      const refreshBtn = document.getElementById('refreshBtn');
+      const csvBtn = document.getElementById('csvBtn');
+      const signOutBtn = document.getElementById('signOutBtn');
+      const searchInput = document.getElementById('searchInput');
+      const dashMsg = document.getElementById('dashMsg');
+      const tableBody = document.getElementById('tableBody');
+      const emptyMsg = document.getElementById('emptyMsg');
+
+      const client = window.getSupabaseClient();
+      if (!client) {
+        configError.classList.remove('hidden');
+        return;
+      }
+
+      let rows = [];
+
+      function showView(isLoggedIn) {
+        loginView.classList.toggle('hidden', isLoggedIn);
+        dashView.classList.toggle('hidden', !isLoggedIn);
+      }
+
+      function setError(el, text) {
+        el.textContent = text || '';
+        el.classList.toggle('hidden', !text);
+      }
+
+      function getFilteredRows() {
+        const q = searchInput.value.trim().toLowerCase();
+        if (!q) return rows;
+        return rows.filter(function (r) {
+          const hay = [r.place, r.district, r.institution, r.designation, r.department]
+            .join(' ')
+            .toLowerCase();
+          return hay.includes(q);
+        });
+      }
+
+      function appendCell(tr, text, smallText) {
+        const td = document.createElement('td');
+        td.textContent = text == null ? '' : String(text);
+        if (smallText) {
+          const small = document.createElement('small');
+          small.textContent = smallText;
+          td.appendChild(small);
+        }
+        tr.appendChild(td);
+      }
+
+      function renderTable() {
+        const filtered = getFilteredRows();
+        totalCount.textContent = rows.length + ' total submissions';
+        csvBtn.disabled = filtered.length === 0;
+        tableBody.innerHTML = '';
+
+        filtered.forEach(function (r) {
+          const tr = document.createElement('tr');
+          const familySummary = r.with_family === 'YES'
+            ? r.family_total + ' total \u00b7 M' + r.male_members + '/F' + r.female_members + ' \u00b7 A' + r.adult_members + '/C' + r.child_members
+            : 'No';
+
+          appendCell(tr, new Date(r.created_at).toLocaleString());
+          appendCell(tr, r.place, r.pin || '');
+          appendCell(tr, r.district + ', ' + r.state);
+          appendCell(tr, r.department);
+          appendCell(tr, r.institution);
+          appendCell(tr, r.designation);
+          appendCell(tr, r.food_preference);
+          appendCell(tr, familySummary);
+          appendCell(tr, r.arrival_date + ' ' + r.arrival_time);
+          appendCell(tr, r.departure_date + ' ' + r.departure_time);
+          tableBody.appendChild(tr);
+        });
+
+        emptyMsg.classList.toggle('hidden', filtered.length > 0);
+      }
+
+      async function loadRows() {
+        setError(dashMsg, '');
+        refreshBtn.disabled = true;
+        const result = await client
+          .from('registrations')
+          .select('*')
+          .order('created_at', { ascending: false });
+        refreshBtn.disabled = false;
+
+        if (result.error) {
+          setError(dashMsg, result.error.message);
+          return;
+        }
+        rows = result.data || [];
+        renderTable();
+      }
+
+      function exportCsv() {
+        const filtered = getFilteredRows();
+        if (!filtered.length || !rows.length) return;
+        const cols = Object.keys(rows[0]);
+        const esc = function (val) {
+          return '"' + String(val == null ? '' : val).replaceAll('"', '""') + '"';
+        };
+        const lines = [cols.join(',')].concat(
+          filtered.map(function (r) {
+            return cols.map(function (c) { return esc(r[c]); }).join(',');
+          })
+        );
+        const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'thaiba_registrations.csv';
+        a.click();
+        URL.revokeObjectURL(url);
+      }
+
+      loginForm.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        setError(loginMsg, '');
+        loginBtn.disabled = true;
+        loginBtn.textContent = 'PLEASE WAIT\u2026';
+
+        const result = await client.auth.signInWithPassword({
+          email: emailInput.value.trim(),
+          password: passwordInput.value
+        });
+
+        loginBtn.disabled = false;
+        loginBtn.textContent = 'SIGN IN';
+        if (result.error) {
+          setError(loginMsg, result.error.message);
+        }
+      });
+
+      refreshBtn.addEventListener('click', loadRows);
+      csvBtn.addEventListener('click', exportCsv);
+      signOutBtn.addEventListener('click', function () {
+        client.auth.signOut();
+      });
+      searchInput.addEventListener('input', renderTable);
+
+      function handleSession(session) {
+        const user = session && session.user ? session.user : null;
+        showView(Boolean(user));
+        if (user) {
+          loadRows();
+        } else {
+          rows = [];
+          renderTable();
+        }
+      }
+
+      client.auth.getSession().then(function (res) {
+        handleSession(res.data ? res.data.session : null);
+      });
+
+      client.auth.onAuthStateChange(function (_event, session) {
+        handleSession(session);
+      });
+    })();
+  </script>
+</body>
+</html>
