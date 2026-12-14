@@ -302,6 +302,41 @@ $$;
 grant execute on function public.get_registration_for_edit(text) to anon, authenticated;
 grant execute on function public.submit_registration_edit(text, jsonb) to anon, authenticated;
 
+-- Check whether a previously submitted registration still exists (without returning any PII)
+create or replace function public.check_registration_status(
+  p_id uuid default null,
+  p_ref_code text default null,
+  p_phone text default null,
+  p_email text default null
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if p_id is not null then
+    return exists (select 1 from public.registrations where id = p_id);
+  end if;
+  if nullif(trim(coalesce(p_ref_code, '')), '') is not null then
+    return exists (
+      select 1 from public.registrations
+      where meta ->> 'refCode' = trim(p_ref_code)
+    );
+  end if;
+  if nullif(trim(coalesce(p_phone, '')), '') is not null or nullif(trim(coalesce(p_email, '')), '') is not null then
+    return exists (
+      select 1 from public.registrations
+      where (nullif(trim(coalesce(p_phone, '')), '') is not null and phone = trim(p_phone))
+         or (nullif(trim(coalesce(p_email, '')), '') is not null and lower(email) = lower(trim(p_email)))
+    );
+  end if;
+  return false;
+end;
+$$;
+
+grant execute on function public.check_registration_status(uuid, text, text, text) to anon, authenticated;
+
 -- 2. Dynamic form configuration table (editable from Admin Panel, readable by Public Form)
 create table if not exists public.form_configs (
   id text primary key,

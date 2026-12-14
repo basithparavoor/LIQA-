@@ -799,6 +799,14 @@
       }
 
       document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'visible' && !submittedView.classList.contains('hidden') && !selfEditRecord && activeSnapshot) {
+          verifySnapshotStillExists(activeSnapshot).then(function (stillExists) {
+            if (stillExists === false) {
+              handleDeletedSnapshotReset();
+            }
+          });
+          return;
+        }
         if (!draftTrackingActive) return;
         saveLocalDraftState();
         if (document.visibilityState === 'hidden') {
@@ -1164,7 +1172,9 @@
           }
         });
 
+        const submissionId = !selfEditRecord ? createUuidV4() : null;
         const refCode = 'LIQA-' + Math.random().toString(36).slice(2, 8).toUpperCase();
+        if (submissionId) payload.id = submissionId;
         payload.answers = answers;
         payload.meta = {
           refCode: refCode,
@@ -1246,6 +1256,7 @@
             }).filter(function (it) { return it.value !== ''; });
 
             const snapshot = {
+              id: submissionId,
               refCode: refCode,
               submittedAt: new Date().toISOString(),
               eyebrow: activeConfig.branding.eyebrow || 'THAIBA GARDEN GROUP OF INSTITUTIONS',
@@ -1288,6 +1299,59 @@
         try {
           window.localStorage.setItem(SUBMISSION_STORAGE_KEY, JSON.stringify(snapshot));
         } catch (_e) {}
+      }
+
+      function clearSubmissionSnapshot() {
+        try {
+          window.localStorage.removeItem(SUBMISSION_STORAGE_KEY);
+        } catch (_e) {}
+      }
+
+      function extractLegacyContactFromSnapshot(snapshot) {
+        const ans = (snapshot && snapshot.answers && typeof snapshot.answers === 'object') ? snapshot.answers : {};
+        let phone = ans.phone ? String(ans.phone).trim() : '';
+        let email = ans.email ? String(ans.email).trim() : '';
+        if ((!phone || !email) && snapshot && Array.isArray(snapshot.items)) {
+          snapshot.items.forEach(function (it) {
+            const lbl = String((it && it.label) || '').toLowerCase();
+            const val = String((it && it.value) || '').trim();
+            if (!val) return;
+            if (!phone && lbl.includes('phone')) phone = val;
+            if (!email && lbl.includes('email')) email = val;
+          });
+        }
+        return { phone: phone || null, email: email || null };
+      }
+
+      async function verifySnapshotStillExists(snapshot) {
+        if (!client || !snapshot) return true;
+        try {
+          const contact = extractLegacyContactFromSnapshot(snapshot);
+          const res = await client.rpc('check_registration_status', {
+            p_id: snapshot.id || null,
+            p_ref_code: snapshot.refCode || null,
+            p_phone: (!snapshot.id && !snapshot.refCode) ? contact.phone : null,
+            p_email: (!snapshot.id && !snapshot.refCode) ? contact.email : null
+          });
+          if (res.error) return true;
+          return res.data !== false;
+        } catch (_e) {
+          return true;
+        }
+      }
+
+      function handleDeletedSnapshotReset() {
+        activeSnapshot = null;
+        clearSubmissionSnapshot();
+        clearLocalDraftState();
+        draftIdentity = getOrCreateDraftIdentity();
+        submittedView.classList.add('hidden');
+        if (TF.isRegistrationClosed(activeConfig)) {
+          showClosedView(activeConfig);
+          return;
+        }
+        form.classList.remove('hidden');
+        renderForm(activeConfig);
       }
 
       function renderSubmittedDetails(snapshot) {
@@ -1438,8 +1502,14 @@
 
         const saved = loadSubmissionSnapshot();
         if (saved) {
-          showSubmittedView(saved);
-          return;
+          const stillExists = await verifySnapshotStillExists(saved);
+          if (stillExists) {
+            showSubmittedView(saved);
+            return;
+          }
+          clearSubmissionSnapshot();
+          clearLocalDraftState();
+          draftIdentity = getOrCreateDraftIdentity();
         }
         if (TF.isRegistrationClosed(cfg)) {
           showClosedView(cfg);
