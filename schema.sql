@@ -17,6 +17,7 @@ create table if not exists public.registrations (
   department text,
   institution text,
   designation text,
+  tgi_id text,
   attending_liqa text,
   food_preference text,
   with_family text,
@@ -40,6 +41,7 @@ alter table public.registrations
   add column if not exists phone text,
   add column if not exists whatsapp text,
   add column if not exists post_office text,
+  add column if not exists tgi_id text,
   add column if not exists attending_liqa text,
   add column if not exists answers jsonb not null default '{}'::jsonb,
   add column if not exists meta jsonb not null default '{}'::jsonb;
@@ -95,22 +97,22 @@ create policy "Public can submit registrations"
     )
   );
 
--- Only users whose app_metadata.role is set to 'admin' can view/manage records.
+-- Admin, editor, and viewer roles can view records; only admin and editor can update/delete.
 drop policy if exists "Admins can view registrations" on public.registrations;
 create policy "Admins can view registrations"
   on public.registrations for select to authenticated
-  using ((auth.jwt() -> 'app_metadata' ->> 'role') = 'admin');
+  using ((auth.jwt() -> 'app_metadata' ->> 'role') in ('admin', 'editor', 'viewer'));
 
 drop policy if exists "Admins can update registrations" on public.registrations;
 create policy "Admins can update registrations"
   on public.registrations for update to authenticated
-  using ((auth.jwt() -> 'app_metadata' ->> 'role') = 'admin')
-  with check ((auth.jwt() -> 'app_metadata' ->> 'role') = 'admin');
+  using ((auth.jwt() -> 'app_metadata' ->> 'role') in ('admin', 'editor'))
+  with check ((auth.jwt() -> 'app_metadata' ->> 'role') in ('admin', 'editor'));
 
 drop policy if exists "Admins can delete registrations" on public.registrations;
 create policy "Admins can delete registrations"
   on public.registrations for delete to authenticated
-  using ((auth.jwt() -> 'app_metadata' ->> 'role') = 'admin');
+  using ((auth.jwt() -> 'app_metadata' ->> 'role') in ('admin', 'editor'));
 
 create index if not exists registrations_created_at_idx on public.registrations (created_at desc);
 create index if not exists registrations_department_idx on public.registrations (department);
@@ -135,15 +137,15 @@ create policy "Public can read form config"
 drop policy if exists "Admins can insert form config" on public.form_configs;
 create policy "Admins can insert form config"
   on public.form_configs for insert to authenticated
-  with check ((auth.jwt() -> 'app_metadata' ->> 'role') = 'admin');
+  with check ((auth.jwt() -> 'app_metadata' ->> 'role') in ('admin', 'editor'));
 
 drop policy if exists "Admins can update form config" on public.form_configs;
 create policy "Admins can update form config"
   on public.form_configs for update to authenticated
-  using ((auth.jwt() -> 'app_metadata' ->> 'role') = 'admin')
-  with check ((auth.jwt() -> 'app_metadata' ->> 'role') = 'admin');
+  using ((auth.jwt() -> 'app_metadata' ->> 'role') in ('admin', 'editor'))
+  with check ((auth.jwt() -> 'app_metadata' ->> 'role') in ('admin', 'editor'));
 
 drop policy if exists "Admins can delete form config" on public.form_configs;
 create policy "Admins can delete form config"
   on public.form_configs for delete to authenticated
-  using ((auth.jwt() -> 'app_metadata' ->> 'role') = 'admin');
+  using ((auth.jwt() -> 'app_metadata' ->> 'role') in ('admin', 'editor'));

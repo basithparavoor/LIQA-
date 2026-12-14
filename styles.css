@@ -1619,3 +1619,94 @@ td small {
     flex-shrink: 0;
   }
 }
+
+
+/* ---------- SHARE ACCESS & ROLE BADGES ---------- */
+
+.roleBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 9999px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+}
+
+.roleBadge.admin {
+  background: var(--green-soft);
+  color: var(--green-deep);
+  border: 1px solid #c3dec6;
+}
+
+.roleBadge.editor {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+}
+
+.roleBadge.viewer {
+  background: #f1f5f9;
+  color: #475569;
+  border: 1px solid #cbd5e1;
+}
+
+.accessGrid {
+  display: grid;
+  grid-template-columns: 380px minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.accessUserRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fcfdfc;
+  margin-bottom: 10px;
+}
+
+.accessUserMeta {
+  min-width: 0;
+  flex: 1 1 220px;
+}
+
+.accessUserName {
+  font: 700 14.5px 'Plus Jakarta Sans', sans-serif;
+  color: var(--ink);
+}
+
+.accessUserEmail {
+  font-size: 13px;
+  color: var(--ink-soft);
+  word-break: break-all;
+}
+
+.accessUserSub {
+  font-size: 11.5px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+.accessUserControls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.accessRoleSelectWrap {
+  min-width: 140px;
+}
+
+@media (max-width: 960px) {
+  .accessGrid {
+    grid-template-columns: 1fr;
+  }
+}

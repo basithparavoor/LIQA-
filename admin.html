@@ -52,10 +52,12 @@
 
       <div class="tabBar" role="tablist">
         <button id="tabRegBtn" class="tabBtn active" type="button">Registrations</button>
-        <button id="tabBuilderBtn" class="tabBtn" type="button">Form Customizer <span id="dirtyDot" class="hidden">&bull;</span></button>
+        <button id="tabBuilderBtn" class="tabBtn hidden" type="button">Form Customizer <span id="dirtyDot" class="hidden">&bull;</span></button>
+        <button id="tabAccessBtn" class="tabBtn hidden" type="button">Share Access</button>
       </div>
 
       <div class="actions">
+        <span id="currentRoleBadge" class="roleBadge admin">Admin</span>
         <div class="publicLinkPill">
           <span id="publicUrlText" class="publicLinkUrl">/</span>
           <button id="copyPublicLinkBtn" class="btn btnSm" type="button">Copy Link</button>
@@ -228,6 +230,53 @@
         </div>
       </div>
     </section>
+
+    <!-- TAB 3: SHARE ACCESS (ADMIN ONLY - EDITOR & VIEWER ROLES ONLY) -->
+    <section id="accessPanel" class="hidden">
+      <p id="accessMsg" class="hidden"></p>
+
+      <div class="accessGrid">
+        <form id="shareAccessForm" class="builderCard">
+          <h2>Share Portal Access</h2>
+          <p class="sub" style="margin: -6px 0 16px;">Grant access to team members as <strong>Editor</strong> or <strong>Viewer</strong>. New Admin accounts cannot be added here.</p>
+
+          <label class="field">
+            <span class="fieldLabel">Name (optional)</span>
+            <input id="saName" type="text" placeholder="Team member name" />
+          </label>
+          <label class="field">
+            <span class="fieldLabel">Email Address<b> *</b></span>
+            <input id="saEmail" type="email" required placeholder="member@example.com" />
+          </label>
+          <label class="field">
+            <span class="fieldLabel">Password (min 6 characters)<b> *</b></span>
+            <input id="saPassword" type="password" minlength="6" required placeholder="Set sign-in password" />
+          </label>
+          <label class="field">
+            <span class="fieldLabel">Access Role<b> *</b></span>
+            <select id="saRole" required>
+              <option value="viewer">Viewer (View &amp; export registrations only)</option>
+              <option value="editor">Editor (View registrations + customize form)</option>
+            </select>
+          </label>
+
+          <button id="saSubmitBtn" class="submit" type="submit" style="margin-top: 8px;">GRANT ACCESS</button>
+        </form>
+
+        <div class="builderCard">
+          <div class="sectionCardTopBar" style="margin-bottom: 14px;">
+            <div>
+              <h2 style="margin: 0;">Shared Team Members</h2>
+              <p class="sub" style="margin: 4px 0 0;">Manage active Editor and Viewer accounts.</p>
+            </div>
+            <button id="saRefreshBtn" class="btn btnSm" type="button">Refresh</button>
+          </div>
+          <div id="sharedUsersList">
+            <p class="empty">Loading shared accounts&hellip;</p>
+          </div>
+        </div>
+      </div>
+    </section>
   </main>
 
   <!-- MODAL: SUBMISSION DETAILS, EMAIL LIST, OR LIVE PREVIEW -->
@@ -281,10 +330,23 @@
 
       const tabRegBtn = document.getElementById('tabRegBtn');
       const tabBuilderBtn = document.getElementById('tabBuilderBtn');
+      const tabAccessBtn = document.getElementById('tabAccessBtn');
+      const currentRoleBadge = document.getElementById('currentRoleBadge');
       const dirtyDot = document.getElementById('dirtyDot');
       const signOutBtn = document.getElementById('signOutBtn');
       const regPanel = document.getElementById('regPanel');
       const builderPanel = document.getElementById('builderPanel');
+      const accessPanel = document.getElementById('accessPanel');
+
+      const accessMsg = document.getElementById('accessMsg');
+      const shareAccessForm = document.getElementById('shareAccessForm');
+      const saName = document.getElementById('saName');
+      const saEmail = document.getElementById('saEmail');
+      const saPassword = document.getElementById('saPassword');
+      const saRole = document.getElementById('saRole');
+      const saSubmitBtn = document.getElementById('saSubmitBtn');
+      const saRefreshBtn = document.getElementById('saRefreshBtn');
+      const sharedUsersList = document.getElementById('sharedUsersList');
 
       const statTotal = document.getElementById('statTotal');
       const statTodaySub = document.getElementById('statTodaySub');
@@ -372,9 +434,18 @@
       let isDirty = false;
       let rows = [];
       let activeTab = 'reg';
+      let currentRole = 'viewer';
       let quickFilter = 'all';
       let tableViewMode = 'summary'; // 'summary' | 'full'
       const expandedFieldIds = new Set();
+
+      function canEditPortal() {
+        return currentRole === 'admin' || currentRole === 'editor';
+      }
+
+      function isPrimaryAdmin() {
+        return currentRole === 'admin';
+      }
 
       function setBanner(el, text, kind) {
         el.textContent = text || '';
@@ -388,12 +459,18 @@
       }
 
       function switchTab(tab) {
+        if (tab === 'builder' && !canEditPortal()) tab = 'reg';
+        if (tab === 'access' && !isPrimaryAdmin()) tab = 'reg';
         activeTab = tab;
-        const isReg = tab === 'reg';
-        tabRegBtn.classList.toggle('active', isReg);
-        tabBuilderBtn.classList.toggle('active', !isReg);
-        regPanel.classList.toggle('hidden', !isReg);
-        builderPanel.classList.toggle('hidden', isReg);
+        tabRegBtn.classList.toggle('active', tab === 'reg');
+        tabBuilderBtn.classList.toggle('active', tab === 'builder');
+        tabAccessBtn.classList.toggle('active', tab === 'access');
+        regPanel.classList.toggle('hidden', tab !== 'reg');
+        builderPanel.classList.toggle('hidden', tab !== 'builder');
+        accessPanel.classList.toggle('hidden', tab !== 'access');
+        if (tab === 'access' && isPrimaryAdmin()) {
+          loadSharedUsers();
+        }
       }
 
       function openModal(title, contentNode) {
@@ -924,6 +1001,7 @@
           const dept = getRowValue(r, 'department');
           const inst = getRowValue(r, 'institution');
           const desig = getRowValue(r, 'designation');
+          const tgiId = getRowValue(r, 'tgi_id');
           const att = getRowValue(r, 'attending_liqa').toUpperCase();
           const food = getRowValue(r, 'food_preference').toUpperCase();
           const fam = getRowValue(r, 'with_family').toUpperCase();
@@ -995,6 +1073,13 @@
             i1.className = 'cellPrimary';
             i1.style.fontWeight = '600';
             i1.textContent = inst || '—';
+            tdInst.appendChild(i1);
+            if (tgiId) {
+              const tLine = document.createElement('div');
+              tLine.className = 'cellSecondary';
+              tLine.textContent = 'TGI ID: ' + tgiId;
+              tdInst.appendChild(tLine);
+            }
             if (dept) {
               const bd = document.createElement('div');
               bd.className = 'cellBadges';
@@ -1002,10 +1087,7 @@
               pill.className = 'statusPill dept';
               pill.textContent = dept;
               bd.appendChild(pill);
-              tdInst.appendChild(i1);
               tdInst.appendChild(bd);
-            } else {
-              tdInst.appendChild(i1);
             }
             tr.appendChild(tdInst);
 
@@ -1069,14 +1151,15 @@
           viewBtn.textContent = 'View';
           viewBtn.addEventListener('click', function () { openRowDetailModal(r, filtered, rIdx); });
 
-          const delBtn = document.createElement('button');
-          delBtn.type = 'button';
-          delBtn.className = 'btn btnSm btnDanger';
-          delBtn.textContent = 'Delete';
-          delBtn.addEventListener('click', function () { deleteRow(r); });
-
           actWrap.appendChild(viewBtn);
-          actWrap.appendChild(delBtn);
+          if (canEditPortal()) {
+            const delBtn = document.createElement('button');
+            delBtn.type = 'button';
+            delBtn.className = 'btn btnSm btnDanger';
+            delBtn.textContent = 'Delete';
+            delBtn.addEventListener('click', function () { deleteRow(r); });
+            actWrap.appendChild(delBtn);
+          }
           tdAct.appendChild(actWrap);
           tr.appendChild(tdAct);
           tableBody.appendChild(tr);
@@ -1130,14 +1213,15 @@
           mView.textContent = 'View Full Details';
           mView.addEventListener('click', function () { openRowDetailModal(r, filtered, rIdx); });
 
-          const mDel = document.createElement('button');
-          mDel.type = 'button';
-          mDel.className = 'btn btnSm btnDanger';
-          mDel.textContent = 'Delete';
-          mDel.addEventListener('click', function () { deleteRow(r); });
-
           cAct.appendChild(mView);
-          cAct.appendChild(mDel);
+          if (canEditPortal()) {
+            const mDel = document.createElement('button');
+            mDel.type = 'button';
+            mDel.className = 'btn btnSm btnDanger';
+            mDel.textContent = 'Delete';
+            mDel.addEventListener('click', function () { deleteRow(r); });
+            cAct.appendChild(mDel);
+          }
 
           card.appendChild(cHead);
           card.appendChild(cMeta);
@@ -2379,10 +2463,165 @@
         renderBuilder();
       }
 
+      /* ---------- SHARE ACCESS (ADMIN ONLY: EDITOR / VIEWER) ---------- */
+
+      async function callShareAccessApi(method, bodyObj) {
+        const sessRes = await client.auth.getSession();
+        const accessToken = sessRes && sessRes.data && sessRes.data.session ? sessRes.data.session.access_token : '';
+        if (!accessToken) throw new Error('Not signed in.');
+
+        const cfg = window.THAIBA_SUPABASE_CONFIG;
+        const res = await fetch(cfg.url + '/functions/v1/share-access', {
+          method: method,
+          headers: {
+            'apikey': cfg.anonKey,
+            'Authorization': 'Bearer ' + accessToken,
+            'Content-Type': 'application/json'
+          },
+          body: bodyObj ? JSON.stringify(bodyObj) : undefined
+        });
+        const data = await res.json().catch(function () { return {}; });
+        if (!res.ok) {
+          throw new Error(data.error || ('Request failed (' + res.status + ')'));
+        }
+        return data;
+      }
+
+      function renderSharedUsers(users) {
+        sharedUsersList.innerHTML = '';
+        if (!users || !users.length) {
+          sharedUsersList.innerHTML = '<p class="empty">No shared Editor or Viewer accounts yet.</p>';
+          return;
+        }
+
+        users.forEach(function (u) {
+          const row = document.createElement('div');
+          row.className = 'accessUserRow';
+
+          const meta = document.createElement('div');
+          meta.className = 'accessUserMeta';
+
+          const nm = document.createElement('div');
+          nm.className = 'accessUserName';
+          nm.textContent = u.name || u.email;
+
+          const em = document.createElement('div');
+          em.className = 'accessUserEmail';
+          em.textContent = u.email;
+
+          const sub = document.createElement('div');
+          sub.className = 'accessUserSub';
+          sub.textContent = 'Added ' + new Date(u.created_at).toLocaleDateString()
+            + (u.last_sign_in_at ? (' · Last sign in ' + new Date(u.last_sign_in_at).toLocaleDateString()) : ' · Never signed in');
+
+          meta.appendChild(nm);
+          if (u.name) meta.appendChild(em);
+          meta.appendChild(sub);
+
+          const ctrls = document.createElement('div');
+          ctrls.className = 'accessUserControls';
+
+          const roleWrap = document.createElement('div');
+          roleWrap.className = 'accessRoleSelectWrap';
+          const roleSel = document.createElement('select');
+          roleSel.innerHTML = '<option value="viewer">Viewer</option><option value="editor">Editor</option>';
+          roleSel.value = u.role === 'editor' ? 'editor' : 'viewer';
+          roleSel.addEventListener('change', async function () {
+            setBanner(accessMsg, '');
+            const nextRole = roleSel.value;
+            try {
+              await callShareAccessApi('PATCH', { userId: u.id, role: nextRole });
+              setBanner(accessMsg, 'Updated ' + u.email + ' to ' + nextRole + '.', 'success');
+              loadSharedUsers();
+            } catch (err) {
+              setBanner(accessMsg, err.message, 'error');
+              roleSel.value = u.role;
+            }
+          });
+          roleWrap.appendChild(roleSel);
+
+          const revBtn = document.createElement('button');
+          revBtn.type = 'button';
+          revBtn.className = 'btn btnSm btnDanger';
+          revBtn.textContent = 'Revoke';
+          revBtn.addEventListener('click', async function () {
+            if (!window.confirm('Revoke portal access for ' + u.email + '?')) return;
+            setBanner(accessMsg, '');
+            try {
+              await callShareAccessApi('DELETE', { userId: u.id });
+              setBanner(accessMsg, 'Revoked access for ' + u.email + '.', 'success');
+              loadSharedUsers();
+            } catch (err) {
+              setBanner(accessMsg, err.message, 'error');
+            }
+          });
+
+          ctrls.appendChild(roleWrap);
+          ctrls.appendChild(revBtn);
+          row.appendChild(meta);
+          row.appendChild(ctrls);
+          sharedUsersList.appendChild(row);
+        });
+
+        if (window.festosEnhanceSelects) {
+          window.festosEnhanceSelects(sharedUsersList);
+        }
+      }
+
+      async function loadSharedUsers() {
+        if (!isPrimaryAdmin()) return;
+        setBanner(accessMsg, '');
+        saRefreshBtn.disabled = true;
+        try {
+          const data = await callShareAccessApi('GET');
+          renderSharedUsers(data.users || []);
+        } catch (err) {
+          sharedUsersList.innerHTML = '';
+          setBanner(accessMsg, err.message, 'error');
+        } finally {
+          saRefreshBtn.disabled = false;
+        }
+      }
+
+      shareAccessForm.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        if (!isPrimaryAdmin()) return;
+        setBanner(accessMsg, '');
+
+        const selectedRole = saRole.value;
+        if (selectedRole !== 'editor' && selectedRole !== 'viewer') {
+          setBanner(accessMsg, 'Only Viewer or Editor roles are allowed.', 'error');
+          return;
+        }
+
+        saSubmitBtn.disabled = true;
+        saSubmitBtn.textContent = 'GRANTING ACCESS\u2026';
+        try {
+          await callShareAccessApi('POST', {
+            name: saName.value.trim(),
+            email: saEmail.value.trim(),
+            password: saPassword.value,
+            role: selectedRole
+          });
+          setBanner(accessMsg, 'Access granted to ' + saEmail.value.trim() + ' as ' + selectedRole + '.', 'success');
+          shareAccessForm.reset();
+          saRole.value = 'viewer';
+          loadSharedUsers();
+        } catch (err) {
+          setBanner(accessMsg, err.message, 'error');
+        } finally {
+          saSubmitBtn.disabled = false;
+          saSubmitBtn.textContent = 'GRANT ACCESS';
+        }
+      });
+
+      saRefreshBtn.addEventListener('click', loadSharedUsers);
+
       /* ---------- EVENT WIRING & AUTH ---------- */
 
       tabRegBtn.addEventListener('click', function () { switchTab('reg'); });
       tabBuilderBtn.addEventListener('click', function () { switchTab('builder'); });
+      tabAccessBtn.addEventListener('click', function () { switchTab('access'); });
       searchInput.addEventListener('input', renderRegistrations);
       filterSelect.addEventListener('change', renderRegistrations);
       sortSelect.addEventListener('change', renderRegistrations);
@@ -2447,14 +2686,22 @@
           return;
         }
 
-        const role = user.app_metadata && user.app_metadata.role;
-        if (role !== 'admin') {
+        const role = String((user.app_metadata && user.app_metadata.role) || '').toLowerCase();
+        if (role !== 'admin' && role !== 'editor' && role !== 'viewer') {
           loginView.classList.remove('hidden');
           dashView.classList.add('hidden');
-          setBanner(loginMsg, 'Access denied: this account does not have admin privileges.', 'error');
+          setBanner(loginMsg, 'Access denied: this account does not have portal privileges.', 'error');
           client.auth.signOut();
           return;
         }
+
+        currentRole = role;
+        currentRoleBadge.textContent = role.charAt(0).toUpperCase() + role.slice(1);
+        currentRoleBadge.className = 'roleBadge ' + role;
+
+        tabBuilderBtn.classList.toggle('hidden', !canEditPortal());
+        tabAccessBtn.classList.toggle('hidden', !isPrimaryAdmin());
+        switchTab('reg');
 
         loginView.classList.add('hidden');
         dashView.classList.remove('hidden');

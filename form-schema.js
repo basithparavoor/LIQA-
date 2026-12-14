@@ -2,7 +2,7 @@
   const LEGACY_FIELDS = new Set([
     'full_name', 'email', 'phone', 'whatsapp',
     'place', 'post_office', 'district', 'state', 'pin',
-    'department', 'institution', 'designation',
+    'department', 'institution', 'designation', 'tgi_id',
     'attending_liqa', 'food_preference', 'with_family',
     'family_total', 'male_members', 'female_members', 'adult_members', 'child_members',
     'arrival_date', 'arrival_time', 'departure_date', 'departure_time'
@@ -367,7 +367,18 @@
             placeholder: 'Your designation',
             hint: '',
             required: true,
-            width: 'full',
+            width: 'half',
+            options: [],
+            condition: null
+          },
+          {
+            id: 'tgi_id',
+            type: 'text',
+            label: 'TGI ID',
+            placeholder: 'Enter TGI ID (optional)',
+            hint: '',
+            required: false,
+            width: 'half',
             options: [],
             condition: null
           }
