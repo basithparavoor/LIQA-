@@ -1106,20 +1106,117 @@
         return wrap;
       }
 
-      function openEditRegistrationModal(row) {
-        if (!canEditPortal()) return;
+      function initEditValuesFromRecord(record) {
         const editValues = {};
+        const ans = (record && record.answers && typeof record.answers === 'object') ? record.answers : {};
         TF.flattenFields(liveConfig).forEach(function (item) {
           const f = item.field;
-          const raw = (row.answers && Object.prototype.hasOwnProperty.call(row.answers, f.id))
-            ? row.answers[f.id]
-            : row[f.id];
+          const raw = Object.prototype.hasOwnProperty.call(ans, f.id)
+            ? ans[f.id]
+            : (record ? record[f.id] : undefined);
           if (f.type === 'checkbox') {
             editValues[f.id] = Array.isArray(raw) ? raw.slice() : (raw ? String(raw).split(',').map(function (s) { return s.trim(); }).filter(Boolean) : []);
           } else {
             editValues[f.id] = raw == null ? (f.defaultValue || '') : String(raw);
           }
         });
+        return editValues;
+      }
+
+      function renderSectionedEditFields(sectionsWrap, editValues) {
+        if (window.festosClosePickers) window.festosClosePickers();
+        const vis = TF.computeVisibility(liveConfig, editValues);
+        sectionsWrap.innerHTML = '';
+
+        (liveConfig.sections || []).forEach(function (sec) {
+          if (!vis.visibleSectionIds.has(sec.id)) return;
+          const secEl = document.createElement('section');
+          secEl.className = 'formSection';
+          const h = document.createElement('div');
+          h.className = 'detailSectionTitle';
+          h.textContent = sec.title;
+          secEl.appendChild(h);
+
+          const grid = document.createElement('div');
+          grid.className = 'grid';
+
+          (sec.fields || []).forEach(function (f) {
+            if (!vis.visibleFieldIds.has(f.id)) return;
+            const ctrl = buildDynamicFieldControl(f, editValues, function () {
+              renderSectionedEditFields(sectionsWrap, editValues);
+            });
+            grid.appendChild(ctrl);
+          });
+
+          secEl.appendChild(grid);
+          sectionsWrap.appendChild(secEl);
+        });
+
+        if (window.festosEnhanceSelects) {
+          window.festosEnhanceSelects(sectionsWrap);
+        }
+      }
+
+      function collectEditStateAndPayload(sourceRecord, editValues) {
+        const vis = TF.computeVisibility(liveConfig, editValues);
+        const nextAnswers = Object.assign({}, (sourceRecord && sourceRecord.answers) || {});
+        const nextLabels = Object.assign({}, (sourceRecord && sourceRecord.meta && sourceRecord.meta.labels) || {});
+        const nextOrder = [];
+        const legacyPayload = {};
+        let filledCount = 0;
+        let reqDone = 0;
+        let reqTotal = 0;
+
+        TF.LEGACY_FIELDS.forEach(function (lf) {
+          legacyPayload[lf] = TF.NUMBER_LEGACY_FIELDS.has(lf) ? 0 : null;
+        });
+
+        TF.flattenFields(liveConfig).forEach(function (item) {
+          const f = item.field;
+          if (!vis.visibleFieldIds.has(f.id)) {
+            delete nextAnswers[f.id];
+            return;
+          }
+          const raw = editValues[f.id];
+          const clean = Array.isArray(raw) ? raw.slice() : (raw == null ? '' : String(raw).trim());
+          const hasText = Array.isArray(clean) ? clean.length > 0 : clean !== '';
+
+          nextAnswers[f.id] = clean;
+          nextLabels[f.id] = f.label;
+          nextOrder.push(f.id);
+
+          if (hasText) {
+            const defStr = f.defaultValue === undefined || f.defaultValue === null ? '' : String(f.defaultValue);
+            if (!(f.type === 'number' && !Array.isArray(clean) && clean === defStr)) {
+              filledCount += 1;
+            }
+          }
+          if (f.required) {
+            reqTotal += 1;
+            if (hasText) reqDone += 1;
+          }
+
+          if (TF.LEGACY_FIELDS.has(f.id)) {
+            legacyPayload[f.id] = TF.NUMBER_LEGACY_FIELDS.has(f.id)
+              ? (clean === '' ? 0 : Number(clean))
+              : (clean === '' ? null : clean);
+          }
+        });
+
+        return {
+          answers: nextAnswers,
+          labels: nextLabels,
+          order: nextOrder,
+          legacyPayload: legacyPayload,
+          filledCount: filledCount,
+          reqDone: reqDone,
+          reqTotal: reqTotal
+        };
+      }
+
+      function openEditRegistrationModal(row) {
+        if (!canEditPortal()) return;
+        const editValues = initEditValuesFromRecord(row);
 
         const container = document.createElement('form');
         const msgBox = document.createElement('p');
@@ -1128,40 +1225,6 @@
 
         const sectionsWrap = document.createElement('div');
         container.appendChild(sectionsWrap);
-
-        function renderEditForm() {
-          if (window.festosClosePickers) window.festosClosePickers();
-          const vis = TF.computeVisibility(liveConfig, editValues);
-          sectionsWrap.innerHTML = '';
-
-          (liveConfig.sections || []).forEach(function (sec) {
-            if (!vis.visibleSectionIds.has(sec.id)) return;
-            const secEl = document.createElement('section');
-            secEl.className = 'formSection';
-            const h = document.createElement('div');
-            h.className = 'detailSectionTitle';
-            h.textContent = sec.title;
-            secEl.appendChild(h);
-
-            const grid = document.createElement('div');
-            grid.className = 'grid';
-
-            (sec.fields || []).forEach(function (f) {
-              if (!vis.visibleFieldIds.has(f.id)) return;
-              const ctrl = buildDynamicFieldControl(f, editValues, function () {
-                renderEditForm();
-              });
-              grid.appendChild(ctrl);
-            });
-
-            secEl.appendChild(grid);
-            sectionsWrap.appendChild(secEl);
-          });
-
-          if (window.festosEnhanceSelects) {
-            window.festosEnhanceSelects(sectionsWrap);
-          }
-        }
 
         const foot = document.createElement('div');
         foot.className = 'actions';
@@ -1186,40 +1249,14 @@
         container.addEventListener('submit', async function (e) {
           e.preventDefault();
           setBanner(msgBox, '');
-          const vis = TF.computeVisibility(liveConfig, editValues);
-          const nextAnswers = Object.assign({}, row.answers || {});
-          const nextLabels = Object.assign({}, (row.meta && row.meta.labels) || {});
-          const nextOrder = [];
-          const updatePayload = {};
-
-          TF.LEGACY_FIELDS.forEach(function (lf) {
-            updatePayload[lf] = TF.NUMBER_LEGACY_FIELDS.has(lf) ? 0 : null;
-          });
-
-          TF.flattenFields(liveConfig).forEach(function (item) {
-            const f = item.field;
-            if (!vis.visibleFieldIds.has(f.id)) {
-              delete nextAnswers[f.id];
-              return;
-            }
-            const raw = editValues[f.id];
-            const clean = Array.isArray(raw) ? raw.slice() : (raw == null ? '' : String(raw).trim());
-            nextAnswers[f.id] = clean;
-            nextLabels[f.id] = f.label;
-            nextOrder.push(f.id);
-
-            if (TF.LEGACY_FIELDS.has(f.id)) {
-              updatePayload[f.id] = TF.NUMBER_LEGACY_FIELDS.has(f.id)
-                ? (clean === '' ? 0 : Number(clean))
-                : (clean === '' ? null : clean);
-            }
-          });
-
-          updatePayload.answers = nextAnswers;
-          updatePayload.meta = Object.assign({}, row.meta || {}, {
-            formTitle: liveConfig.branding.title,
-            labels: nextLabels,
-            order: nextOrder
+          const collected = collectEditStateAndPayload(row, editValues);
+          const updatePayload = Object.assign({}, collected.legacyPayload, {
+            answers: collected.answers,
+            meta: Object.assign({}, row.meta || {}, {
+              formTitle: liveConfig.branding.title,
+              labels: collected.labels,
+              order: collected.order
+            })
           });
 
           saveBtn.disabled = true;
@@ -1247,8 +1284,160 @@
           setBanner(dashMsg, 'Registration updated successfully.', 'success');
         });
 
-        renderEditForm();
+        renderSectionedEditFields(sectionsWrap, editValues);
         openModal('Edit Registration: ' + (getRowValue(row, 'full_name') || getRowValue(row, 'place') || 'Record'), container);
+      }
+
+      function openEditLiveDraftModal(draft) {
+        if (!canEditPortal() || !draft) return;
+        openDraftModalSessionId = null;
+        const editValues = initEditValuesFromRecord(draft);
+
+        const container = document.createElement('form');
+        const msgBox = document.createElement('p');
+        msgBox.className = 'hidden';
+        container.appendChild(msgBox);
+
+        const sectionsWrap = document.createElement('div');
+        container.appendChild(sectionsWrap);
+
+        const foot = document.createElement('div');
+        foot.className = 'actions';
+        foot.style.justifyContent = 'flex-end';
+        foot.style.flexWrap = 'wrap';
+        foot.style.marginTop = '12px';
+
+        const cancelBtn = document.createElement('button');
+        cancelBtn.type = 'button';
+        cancelBtn.className = 'btn';
+        cancelBtn.textContent = 'Cancel';
+        cancelBtn.addEventListener('click', closeModal);
+
+        const saveDraftBtn = document.createElement('button');
+        saveDraftBtn.type = 'submit';
+        saveDraftBtn.className = 'btn';
+        saveDraftBtn.textContent = 'Save Draft Changes';
+
+        const completeBtn = document.createElement('button');
+        completeBtn.type = 'button';
+        completeBtn.className = 'btn btnPrimary';
+        completeBtn.textContent = 'Complete & Save Registration';
+
+        foot.appendChild(cancelBtn);
+        foot.appendChild(saveDraftBtn);
+        foot.appendChild(completeBtn);
+        container.appendChild(foot);
+
+        container.addEventListener('submit', async function (e) {
+          e.preventDefault();
+          setBanner(msgBox, '');
+          const collected = collectEditStateAndPayload(draft, editValues);
+          const a = collected.answers;
+
+          const updatePayload = {
+            full_name: a.full_name ? String(a.full_name).trim() || null : null,
+            email: a.email ? String(a.email).trim() || null : null,
+            phone: a.phone ? String(a.phone).trim() || null : null,
+            department: a.department ? String(a.department).trim() || null : null,
+            institution: (a.institution || a.moral_division || a.moral_unit)
+              ? String(a.institution || a.moral_division || a.moral_unit).trim() || null
+              : null,
+            attending_liqa: a.attending_liqa ? String(a.attending_liqa).trim() || null : null,
+            current_section: draft.current_section || 'Edited by Admin',
+            filled_count: collected.filledCount,
+            required_done: collected.reqDone,
+            required_total: collected.reqTotal,
+            last_active_at: new Date().toISOString(),
+            answers: a,
+            meta: Object.assign({}, draft.meta || {}, {
+              formTitle: liveConfig.branding.title,
+              labels: collected.labels,
+              editedByAdmin: true
+            })
+          };
+
+          saveDraftBtn.disabled = true;
+          completeBtn.disabled = true;
+          saveDraftBtn.textContent = 'Saving\u2026';
+
+          const res = await client
+            .from('live_form_drafts')
+            .update(updatePayload)
+            .eq('session_id', draft.session_id)
+            .select(LIVE_DRAFT_SELECT)
+            .single();
+
+          saveDraftBtn.disabled = false;
+          completeBtn.disabled = false;
+          saveDraftBtn.textContent = 'Save Draft Changes';
+
+          if (res.error) {
+            setBanner(msgBox, 'Draft update failed: ' + res.error.message, 'error');
+            return;
+          }
+
+          const idx = liveDrafts.findIndex(function (x) { return x.session_id === draft.session_id; });
+          if (idx >= 0 && res.data) liveDrafts[idx] = res.data;
+          closeModal();
+          renderLiveDrafts();
+          setBanner(dashMsg, 'Visitor draft updated successfully.', 'success');
+        });
+
+        completeBtn.addEventListener('click', async function () {
+          setBanner(msgBox, '');
+          const collected = collectEditStateAndPayload(draft, editValues);
+          if (collected.filledCount === 0) {
+            setBanner(msgBox, 'Please enter at least one detail before completing the registration.', 'error');
+            return;
+          }
+
+          const refCode = 'LIQA-' + Math.random().toString(36).slice(2, 8).toUpperCase();
+          const insertPayload = Object.assign({}, collected.legacyPayload, {
+            answers: collected.answers,
+            meta: {
+              refCode: refCode,
+              formTitle: liveConfig.branding.title,
+              labels: collected.labels,
+              order: collected.order,
+              completedByAdmin: true
+            }
+          });
+
+          saveDraftBtn.disabled = true;
+          completeBtn.disabled = true;
+          completeBtn.textContent = 'Completing\u2026';
+
+          const insRes = await client
+            .from('registrations')
+            .insert(insertPayload)
+            .select('*')
+            .single();
+
+          if (insRes.error) {
+            saveDraftBtn.disabled = false;
+            completeBtn.disabled = false;
+            completeBtn.textContent = 'Complete & Save Registration';
+            setBanner(msgBox, 'Completion failed: ' + insRes.error.message, 'error');
+            return;
+          }
+
+          await client.from('live_form_drafts').delete().eq('session_id', draft.session_id);
+
+          if (insRes.data && !rows.some(function (r) { return r.id === insRes.data.id; })) {
+            rows.unshift(insRes.data);
+          }
+          liveDrafts = liveDrafts.filter(function (x) { return x.session_id !== draft.session_id; });
+
+          closeModal();
+          populateFilterDropdown();
+          renderRegistrations();
+          renderLiveDrafts();
+          setBanner(dashMsg, 'Completed registration (' + refCode + ') and moved it out of live drafts.', 'success');
+        });
+
+        renderSectionedEditFields(sectionsWrap, editValues);
+        const titleName = draft.full_name || draft.phone || draft.email || 'Visitor on Form';
+        openModal('Edit Visitor Draft: ' + titleName, container);
       }
 
       function openBulkEditModal() {
@@ -2007,6 +2196,15 @@
         acts.appendChild(prBtn);
 
         if (canEditPortal() && !removedNotice) {
+          const edDraftBtn = document.createElement('button');
+          edDraftBtn.type = 'button';
+          edDraftBtn.className = 'btn btnSm btnPrimary';
+          edDraftBtn.textContent = 'Edit Draft';
+          edDraftBtn.addEventListener('click', function () {
+            openEditLiveDraftModal(d);
+          });
+          acts.appendChild(edDraftBtn);
+
           const delBtn = document.createElement('button');
           delBtn.type = 'button';
           delBtn.className = 'btn btnSm btnDanger';
@@ -2251,6 +2449,13 @@
           actRow.appendChild(pBtn);
 
           if (canEditPortal()) {
+            const eBtn = document.createElement('button');
+            eBtn.type = 'button';
+            eBtn.className = 'btn btnSm';
+            eBtn.textContent = 'Edit';
+            eBtn.addEventListener('click', function () { openEditLiveDraftModal(d); });
+            actRow.appendChild(eBtn);
+
             const dBtn = document.createElement('button');
             dBtn.type = 'button';
             dBtn.className = 'btn btnSm btnDanger';

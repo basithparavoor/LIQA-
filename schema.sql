@@ -120,6 +120,11 @@ create policy "Admins can view registrations"
   on public.registrations for select to authenticated
   using ((auth.jwt() -> 'app_metadata' ->> 'role') in ('admin', 'editor', 'viewer'));
 
+drop policy if exists "Admins can insert registrations" on public.registrations;
+create policy "Admins can insert registrations"
+  on public.registrations for insert to authenticated
+  with check ((auth.jwt() -> 'app_metadata' ->> 'role') in ('admin', 'editor'));
+
 drop policy if exists "Admins can update registrations" on public.registrations;
 create policy "Admins can update registrations"
   on public.registrations for update to authenticated
@@ -190,12 +195,18 @@ create table if not exists public.live_form_drafts (
 
 alter table public.live_form_drafts enable row level security;
 
-grant select, delete on table public.live_form_drafts to authenticated;
+grant select, update, delete on table public.live_form_drafts to authenticated;
 
 drop policy if exists "Admins can view live drafts" on public.live_form_drafts;
 create policy "Admins can view live drafts"
   on public.live_form_drafts for select to authenticated
   using ((auth.jwt() -> 'app_metadata' ->> 'role') in ('admin', 'editor', 'viewer'));
+
+drop policy if exists "Admins can update live drafts" on public.live_form_drafts;
+create policy "Admins can update live drafts"
+  on public.live_form_drafts for update to authenticated
+  using ((auth.jwt() -> 'app_metadata' ->> 'role') in ('admin', 'editor'))
+  with check ((auth.jwt() -> 'app_metadata' ->> 'role') in ('admin', 'editor'));
 
 drop policy if exists "Admins can delete live drafts" on public.live_form_drafts;
 create policy "Admins can delete live drafts"
