@@ -155,3 +155,142 @@ drop policy if exists "Admins can delete form config" on public.form_configs;
 create policy "Admins can delete form config"
   on public.form_configs for delete to authenticated
   using ((auth.jwt() -> 'app_metadata' ->> 'role') in ('admin', 'editor'));
+
+-- 3. Live / In-Progress Form Drafts (tracks visitors currently entering or not yet completed)
+create table if not exists public.live_form_drafts (
+  session_id uuid primary key,
+  session_secret text not null,
+  started_at timestamptz not null default now(),
+  last_active_at timestamptz not null default now(),
+  is_online boolean not null default true,
+  full_name text,
+  email text,
+  phone text,
+  department text,
+  institution text,
+  attending_liqa text,
+  current_section text,
+  filled_count integer not null default 0,
+  required_done integer not null default 0,
+  required_total integer not null default 0,
+  answers jsonb not null default '{}'::jsonb,
+  meta jsonb not null default '{}'::jsonb
+);
+
+alter table public.live_form_drafts enable row level security;
+
+grant select, delete on table public.live_form_drafts to authenticated;
+
+drop policy if exists "Admins can view live drafts" on public.live_form_drafts;
+create policy "Admins can view live drafts"
+  on public.live_form_drafts for select to authenticated
+  using ((auth.jwt() -> 'app_metadata' ->> 'role') in ('admin', 'editor', 'viewer'));
+
+drop policy if exists "Admins can delete live drafts" on public.live_form_drafts;
+create policy "Admins can delete live drafts"
+  on public.live_form_drafts for delete to authenticated
+  using ((auth.jwt() -> 'app_metadata' ->> 'role') in ('admin', 'editor'));
+
+create index if not exists live_form_drafts_last_active_idx on public.live_form_drafts (last_active_at desc);
+
+create or replace function public.upsert_live_draft(
+  p_session_id uuid,
+  p_session_secret text,
+  p_is_online boolean default true,
+  p_full_name text default null,
+  p_email text default null,
+  p_phone text default null,
+  p_department text default null,
+  p_institution text default null,
+  p_attending_liqa text default null,
+  p_current_section text default null,
+  p_filled_count integer default 0,
+  p_required_done integer default 0,
+  p_required_total integer default 0,
+  p_answers jsonb default '{}'::jsonb,
+  p_meta jsonb default '{}'::jsonb
+)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if p_session_id is null or coalesce(length(trim(p_session_secret)), 0) < 8 then
+    return;
+  end if;
+
+  insert into public.live_form_drafts (
+    session_id, session_secret, started_at, last_active_at, is_online,
+    full_name, email, phone, department, institution, attending_liqa,
+    current_section, filled_count, required_done, required_total, answers, meta
+  )
+  values (
+    p_session_id, p_session_secret, now(), now(), coalesce(p_is_online, true),
+    nullif(trim(p_full_name), ''), nullif(trim(p_email), ''), nullif(trim(p_phone), ''),
+    nullif(trim(p_department), ''), nullif(trim(p_institution), ''), nullif(trim(p_attending_liqa), ''),
+    nullif(trim(p_current_section), ''), greatest(0, coalesce(p_filled_count, 0)),
+    greatest(0, coalesce(p_required_done, 0)), greatest(0, coalesce(p_required_total, 0)),
+    coalesce(p_answers, '{}'::jsonb), coalesce(p_meta, '{}'::jsonb)
+  )
+  on conflict (session_id) do update
+  set
+    last_active_at = now(),
+    is_online = coalesce(p_is_online, true),
+    full_name = nullif(trim(p_full_name), ''),
+    email = nullif(trim(p_email), ''),
+    phone = nullif(trim(p_phone), ''),
+    department = nullif(trim(p_department), ''),
+    institution = nullif(trim(p_institution), ''),
+    attending_liqa = nullif(trim(p_attending_liqa), ''),
+    current_section = nullif(trim(p_current_section), ''),
+    filled_count = greatest(0, coalesce(p_filled_count, 0)),
+    required_done = greatest(0, coalesce(p_required_done, 0)),
+    required_total = greatest(0, coalesce(p_required_total, 0)),
+    answers = coalesce(p_answers, '{}'::jsonb),
+    meta = coalesce(p_meta, '{}'::jsonb)
+  where public.live_form_drafts.session_secret = p_session_secret;
+end;
+$$;
+
+create or replace function public.complete_live_draft(
+  p_session_id uuid,
+  p_session_secret text
+)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if p_session_id is null or coalesce(length(trim(p_session_secret)), 0) < 8 then
+    return;
+  end if;
+  delete from public.live_form_drafts
+  where session_id = p_session_id
+    and session_secret = p_session_secret;
+end;
+$$;
+
+grant execute on function public.upsert_live_draft(uuid, text, boolean, text, text, text, text, text, text, text, integer, integer, integer, jsonb, jsonb) to anon, authenticated;
+grant execute on function public.complete_live_draft(uuid, text) to anon, authenticated;
+
+-- 4. Enable Supabase Realtime for live Registrations and In-Progress Drafts
+alter table public.registrations replica identity full;
+alter table public.live_form_drafts replica identity full;
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'registrations'
+  ) then
+    execute 'alter publication supabase_realtime add table public.registrations';
+  end if;
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'live_form_drafts'
+  ) then
+    execute 'alter publication supabase_realtime add table public.live_form_drafts';
+  end if;
+end $$;

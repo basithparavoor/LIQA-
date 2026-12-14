@@ -1157,10 +1157,13 @@
     const cfg = config || DEFAULT_FORM_CONFIG;
     const o = opts || {};
     const logoSrc = o.logoSrc || 'thaiba-logo.png';
-    const refCode = (record && record.meta && record.meta.refCode)
-      || (record && record.refCode)
-      || (record && record.id ? String(record.id).slice(0, 8).toUpperCase() : 'CONFIRMED');
-    const submittedRaw = (record && (record.created_at || record.submittedAt)) || new Date().toISOString();
+    const isDraft = Boolean(o.isDraft || (record && record.session_id && !record.id));
+    const refCode = isDraft
+      ? ('DRAFT-' + String(record.session_id || '').slice(0, 6).toUpperCase())
+      : ((record && record.meta && record.meta.refCode)
+        || (record && record.refCode)
+        || (record && record.id ? String(record.id).slice(0, 8).toUpperCase() : 'CONFIRMED'));
+    const submittedRaw = (record && (record.created_at || record.submittedAt || record.last_active_at || record.started_at)) || new Date().toISOString();
     const submittedStr = new Date(submittedRaw).toLocaleString();
     const eyebrow = (record && record.eyebrow) || (cfg.branding && cfg.branding.eyebrow) || 'THAIBA GARDEN GROUP OF INSTITUTIONS';
     const formTitle = (record && record.meta && record.meta.formTitle)
@@ -1169,14 +1172,19 @@
       || 'Registration Slip';
 
     const structured = buildA4Sections(record, cfg);
-    const att = structured.attending || String((record && record.attending) || '').toUpperCase();
+    const att = structured.attending || String((record && (record.attending || record.attending_liqa)) || '').toUpperCase();
     const isNotComing = att === 'NO';
 
-    let statusPillHtml = '<span class="a4StatusPill confirmed">REGISTERED</span>';
+    let statusPillHtml = isDraft
+      ? '<span class="a4StatusPill notcoming">NOT COMPLETED</span>'
+      : '<span class="a4StatusPill confirmed">REGISTERED</span>';
     if (att === 'YES') {
-      statusPillHtml = '<span class="a4StatusPill attending">COMING TO LIQA\'</span>';
+      statusPillHtml += isDraft ? ' <span class="a4StatusPill attending">ATTENDING</span>' : '';
+      if (!isDraft) statusPillHtml = '<span class="a4StatusPill attending">COMING TO LIQA\'</span>';
     } else if (isNotComing) {
-      statusPillHtml = '<span class="a4StatusPill notcoming">NOT ATTENDING</span>';
+      statusPillHtml = isDraft
+        ? '<span class="a4StatusPill notcoming">NOT COMPLETED</span> <span class="a4StatusPill notcoming">NOT ATTENDING</span>'
+        : '<span class="a4StatusPill notcoming">NOT ATTENDING</span>';
     }
     if (!isNotComing && structured.atMainCampus === 'YES') {
       statusPillHtml += ' <span class="a4StatusPill maincampus">MAIN CAMPUS</span>';
@@ -1218,10 +1226,10 @@
       + '    </div>'
       + '  </div>'
       + '  <div class="a4MetaRight">'
-      + '    <div class="a4DocTag">OFFICIAL REGISTRATION RECORD</div>'
+      + '    <div class="a4DocTag">' + (isDraft ? 'IN-PROGRESS / NOT COMPLETED' : 'OFFICIAL REGISTRATION RECORD') + '</div>'
       + '    <div class="a4RefCode">Ref: ' + escapeHtmlText(refCode) + '</div>'
       + '    <div class="a4StatusRow">' + statusPillHtml + '</div>'
-      + '    <div class="a4Time">Submitted: ' + escapeHtmlText(submittedStr) + '</div>'
+      + '    <div class="a4Time">' + (isDraft ? 'Last active: ' : 'Submitted: ') + escapeHtmlText(submittedStr) + '</div>'
       + '  </div>'
       + '</header>'
       + '<div class="a4Body">' + sectionsHtml + '</div>'

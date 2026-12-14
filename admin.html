@@ -75,6 +75,11 @@
           <div id="statTotal" class="statValue">0</div>
           <div id="statTodaySub" class="statSub">0 submitted today</div>
         </div>
+        <div class="statCard liveStatCard">
+          <div class="statLabel">Live &amp; Incomplete</div>
+          <div id="statDrafts" class="statValue">0</div>
+          <div id="statDraftsSub" class="statSub">0 entering now &middot; 0 not completed</div>
+        </div>
         <div class="statCard">
           <div class="statLabel">Coming to Liqa'</div>
           <div id="statAttending" class="statValue">0</div>
@@ -91,6 +96,30 @@
           <div id="statMealsSub" class="statSub">VEG / NON-VEG &middot; 0 emails</div>
         </div>
       </div>
+
+      <section id="liveMonitorCard" class="liveMonitorCard">
+        <div class="liveMonitorHead">
+          <div class="liveMonitorTitleWrap">
+            <span id="liveSyncPill" class="liveSyncPill offline">
+              <span class="livePulseDot"></span>
+              <span id="liveSyncText">Connecting Live&hellip;</span>
+            </span>
+            <div>
+              <h2 class="liveMonitorTitle">Entering Form &amp; Not Completed</h2>
+              <div id="liveMonitorSub" class="liveMonitorSub">Shows visitors currently filling the form or who left before submitting.</div>
+            </div>
+          </div>
+          <div class="liveMonitorControls">
+            <button id="draftFilterAllBtn" class="btn btnSm btnPrimary" type="button">All (0)</button>
+            <button id="draftFilterDataBtn" class="btn btnSm" type="button">With Data (0)</button>
+            <button id="draftFilterLiveBtn" class="btn btnSm" type="button">Live Now (0)</button>
+            <button id="clearIdleDraftsBtn" class="btn btnSm hidden" type="button">Clear Empty Idle</button>
+            <button id="toggleLiveMonitorBtn" class="btn btnSm" type="button">Hide</button>
+          </div>
+        </div>
+        <div id="liveDraftGrid" class="liveDraftGrid"></div>
+        <p id="liveDraftEmptyMsg" class="liveDraftEmptyMsg">No visitors are currently entering the form or have incomplete drafts.</p>
+      </section>
 
       <div class="quickFilterRow">
         <div id="quickFilterChips" class="quickFilterChips"></div>
@@ -363,12 +392,26 @@
 
       const statTotal = document.getElementById('statTotal');
       const statTodaySub = document.getElementById('statTodaySub');
+      const statDrafts = document.getElementById('statDrafts');
+      const statDraftsSub = document.getElementById('statDraftsSub');
       const statAttending = document.getElementById('statAttending');
       const statAttendingSub = document.getElementById('statAttendingSub');
       const statHeadcount = document.getElementById('statHeadcount');
       const statHeadcountSub = document.getElementById('statHeadcountSub');
       const statMeals = document.getElementById('statMeals');
       const statMealsSub = document.getElementById('statMealsSub');
+
+      const liveMonitorCard = document.getElementById('liveMonitorCard');
+      const liveSyncPill = document.getElementById('liveSyncPill');
+      const liveSyncText = document.getElementById('liveSyncText');
+      const liveMonitorSub = document.getElementById('liveMonitorSub');
+      const draftFilterAllBtn = document.getElementById('draftFilterAllBtn');
+      const draftFilterDataBtn = document.getElementById('draftFilterDataBtn');
+      const draftFilterLiveBtn = document.getElementById('draftFilterLiveBtn');
+      const clearIdleDraftsBtn = document.getElementById('clearIdleDraftsBtn');
+      const toggleLiveMonitorBtn = document.getElementById('toggleLiveMonitorBtn');
+      const liveDraftGrid = document.getElementById('liveDraftGrid');
+      const liveDraftEmptyMsg = document.getElementById('liveDraftEmptyMsg');
 
       const quickFilterChips = document.getElementById('quickFilterChips');
       const tableModeBtn = document.getElementById('tableModeBtn');
@@ -454,10 +497,19 @@
       let draftConfig = TF.clone(TF.DEFAULT_FORM_CONFIG);
       let isDirty = false;
       let rows = [];
+      let liveDrafts = [];
       let activeTab = 'reg';
       let currentRole = 'viewer';
       let quickFilter = 'all';
+      let draftFilterMode = 'all';
+      let liveMonitorCollapsed = false;
       let tableViewMode = 'summary'; // 'summary' | 'full'
+      let realtimeChannel = null;
+      let realtimeConnected = false;
+      let liveUiTicker = null;
+      let liveFallbackPoll = null;
+      let openDraftModalSessionId = null;
+      const justArrivedRegIds = new Set();
       const expandedFieldIds = new Set();
       const selectedIds = new Set();
 
@@ -504,6 +556,7 @@
 
       function closeModal() {
         if (window.festosClosePickers) window.festosClosePickers();
+        openDraftModalSessionId = null;
         modalBackdrop.classList.add('hidden');
         modalBody.innerHTML = '';
       }
@@ -879,6 +932,7 @@
         adminPrintArea.innerHTML = rowsToPrint.map(function (r, idx) {
           return TF.buildA4SlipHtml(r, liveConfig, {
             logoSrc: 'thaiba-logo.png',
+            isDraft: Boolean(r && r.session_id && !r.id),
             pageBreakAfter: idx < rowsToPrint.length - 1
           });
         }).join('');
@@ -1525,7 +1579,7 @@
 
         filtered.forEach(function (r, rIdx) {
           const tr = document.createElement('tr');
-          tr.className = 'regRowClickable';
+          tr.className = 'regRowClickable' + (justArrivedRegIds.has(r.id) ? ' justArrivedRow' : '');
           tr.addEventListener('click', function (ev) {
             if (ev.target.closest('button, a, input[type="checkbox"]')) return;
             openRowDetailModal(r, filtered, rIdx);
@@ -1865,13 +1919,457 @@
         URL.revokeObjectURL(url);
       }
 
+      const LIVE_DRAFT_SELECT = 'session_id, started_at, last_active_at, is_online, full_name, email, phone, department, institution, attending_liqa, current_section, filled_count, required_done, required_total, answers, meta';
+
+      function isDraftOnlineNow(d) {
+        if (!d || d.is_online === false) return false;
+        const ts = new Date(d.last_active_at || d.started_at).getTime();
+        return Number.isFinite(ts) && (Date.now() - ts) < 45000;
+      }
+
+      function formatRelativeAgo(iso) {
+        const ts = new Date(iso).getTime();
+        if (!Number.isFinite(ts)) return '';
+        const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+        if (diffSec < 8) return 'just now';
+        if (diffSec < 60) return diffSec + 's ago';
+        const diffMin = Math.floor(diffSec / 60);
+        if (diffMin < 60) return diffMin + 'm ago';
+        const diffHr = Math.floor(diffMin / 60);
+        if (diffHr < 24) return diffHr + 'h ago';
+        return new Date(ts).toLocaleDateString();
+      }
+
+      function updateLiveSyncBadge(flashMsg) {
+        const activeNowCount = liveDrafts.filter(isDraftOnlineNow).length;
+        liveSyncPill.classList.toggle('offline', !realtimeConnected);
+        if (flashMsg) {
+          liveSyncText.textContent = flashMsg;
+          return;
+        }
+        if (!realtimeConnected) {
+          liveSyncText.textContent = 'Syncing Live\u2026';
+          return;
+        }
+        liveSyncText.textContent = activeNowCount > 0
+          ? ('LIVE \u00b7 ' + activeNowCount + ' Entering Now')
+          : 'LIVE';
+      }
+
+      function renderLiveDraftModalBody(d, removedNotice) {
+        const wrap = document.createElement('div');
+        if (removedNotice) {
+          const note = document.createElement('p');
+          note.className = 'success';
+          note.textContent = removedNotice;
+          wrap.appendChild(note);
+        }
+
+        const isOnline = !removedNotice && isDraftOnlineNow(d);
+        const bar = document.createElement('div');
+        bar.className = 'detailModalBar';
+
+        const leftInfo = document.createElement('div');
+        leftInfo.style.display = 'flex';
+        leftInfo.style.alignItems = 'center';
+        leftInfo.style.gap = '8px';
+        leftInfo.style.flexWrap = 'wrap';
+
+        const pill = document.createElement('span');
+        if (isOnline) {
+          pill.className = 'liveBadgeNow';
+          pill.innerHTML = '<span class="livePulseDot"></span> LIVE ON FORM';
+        } else if (Number(d.filled_count || 0) > 0) {
+          pill.className = 'liveBadgeIncomplete';
+          pill.textContent = removedNotice ? 'COMPLETED / REMOVED' : 'NOT COMPLETED';
+        } else {
+          pill.className = 'liveBadgeEmpty';
+          pill.textContent = 'OPENED FORM (0 FIELDS)';
+        }
+        leftInfo.appendChild(pill);
+
+        const subTime = document.createElement('span');
+        subTime.className = 'cellSecondary';
+        subTime.textContent = 'Section: ' + (d.current_section || 'In Progress')
+          + ' \u00b7 Updated ' + formatRelativeAgo(d.last_active_at || d.started_at)
+          + ' (' + Number(d.filled_count || 0) + ' field(s) entered)';
+        leftInfo.appendChild(subTime);
+
+        const acts = document.createElement('div');
+        acts.className = 'rowActions';
+        acts.style.flexWrap = 'wrap';
+
+        const prBtn = document.createElement('button');
+        prBtn.type = 'button';
+        prBtn.className = 'btn btnSm';
+        prBtn.textContent = 'Print Draft';
+        prBtn.addEventListener('click', function () { printRegistrationSlips([d]); });
+        acts.appendChild(prBtn);
+
+        if (canEditPortal() && !removedNotice) {
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'btn btnSm btnDanger';
+          delBtn.textContent = 'Delete Draft';
+          delBtn.addEventListener('click', function () {
+            deleteLiveDraft(d).then(function (ok) { if (ok) closeModal(); });
+          });
+          acts.appendChild(delBtn);
+        }
+
+        bar.appendChild(leftInfo);
+        bar.appendChild(acts);
+        wrap.appendChild(bar);
+
+        const structured = TF.buildA4Sections(d, liveConfig);
+        if (!structured.sections.length) {
+          const emp = document.createElement('p');
+          emp.className = 'empty';
+          emp.textContent = 'Visitor has entered the form and has not typed any field values yet. Updates will appear here automatically as they type.';
+          wrap.appendChild(emp);
+        } else {
+          structured.sections.forEach(function (sec) {
+            const h = document.createElement('div');
+            h.className = 'detailSectionTitle';
+            h.textContent = sec.title;
+            wrap.appendChild(h);
+
+            const grid = document.createElement('div');
+            grid.className = 'detailList';
+            sec.items.forEach(function (it) {
+              const item = document.createElement('div');
+              item.className = 'detailItem';
+              const lbl = document.createElement('label');
+              lbl.textContent = it.label;
+              const val = document.createElement('div');
+              val.textContent = it.value;
+              item.appendChild(lbl);
+              item.appendChild(val);
+              grid.appendChild(item);
+            });
+            wrap.appendChild(grid);
+          });
+        }
+
+        return wrap;
+      }
+
+      function openLiveDraftModal(d) {
+        openDraftModalSessionId = d.session_id;
+        const name = d.full_name || d.phone || d.email || 'Live Visitor';
+        openModal('Live Entry: ' + name, renderLiveDraftModalBody(d));
+      }
+
+      async function deleteLiveDraft(d) {
+        if (!canEditPortal()) return false;
+        const res = await client.from('live_form_drafts').delete().eq('session_id', d.session_id);
+        if (res.error) {
+          setBanner(dashMsg, 'Failed to remove draft: ' + res.error.message, 'error');
+          return false;
+        }
+        liveDrafts = liveDrafts.filter(function (x) { return x.session_id !== d.session_id; });
+        renderLiveDrafts();
+        return true;
+      }
+
+      function getDraftSnippetItems(d) {
+        const out = [];
+        const used = new Set();
+        const answers = (d && d.answers && typeof d.answers === 'object') ? d.answers : {};
+        const labels = (d && d.meta && d.meta.labels) ? d.meta.labels : {};
+
+        function pushIf(label, val, fid) {
+          const clean = TF.formatAnswer(val).trim();
+          if (!clean) return;
+          if (fid) used.add(fid);
+          out.push({ label: label, value: clean });
+        }
+
+        pushIf('Phone', d.phone || answers.phone, 'phone');
+        pushIf('Email', d.email || answers.email, 'email');
+        pushIf('Department', d.department || answers.department, 'department');
+        pushIf('Institution', d.institution || answers.institution, 'institution');
+
+        Object.keys(answers).forEach(function (k) {
+          if (out.length >= 4 || used.has(k) || k === 'full_name') return;
+          pushIf(labels[k] || k, answers[k], k);
+        });
+        return out.slice(0, 4);
+      }
+
+      function renderLiveDrafts() {
+        const sorted = liveDrafts.slice().sort(function (a, b) {
+          const aLive = isDraftOnlineNow(a) ? 1 : 0;
+          const bLive = isDraftOnlineNow(b) ? 1 : 0;
+          if (aLive !== bLive) return bLive - aLive;
+          return new Date(b.last_active_at || b.started_at).getTime() - new Date(a.last_active_at || a.started_at).getTime();
+        });
+
+        const totalDrafts = sorted.length;
+        const liveNowCount = sorted.filter(isDraftOnlineNow).length;
+        const withDataCount = sorted.filter(function (d) { return Number(d.filled_count || 0) > 0; }).length;
+        const incompleteCount = sorted.filter(function (d) { return !isDraftOnlineNow(d) && Number(d.filled_count || 0) > 0; }).length;
+        const emptyIdleCount = sorted.filter(function (d) { return !isDraftOnlineNow(d) && Number(d.filled_count || 0) === 0; }).length;
+
+        statDrafts.textContent = String(totalDrafts);
+        statDraftsSub.textContent = liveNowCount + ' entering now \u00b7 ' + Math.max(0, totalDrafts - liveNowCount) + ' not completed';
+
+        draftFilterAllBtn.textContent = 'All (' + totalDrafts + ')';
+        draftFilterDataBtn.textContent = 'With Data (' + withDataCount + ')';
+        draftFilterLiveBtn.textContent = 'Live Now (' + liveNowCount + ')';
+
+        draftFilterAllBtn.className = 'btn btnSm' + (draftFilterMode === 'all' ? ' btnPrimary' : '');
+        draftFilterDataBtn.className = 'btn btnSm' + (draftFilterMode === 'with_data' ? ' btnPrimary' : '');
+        draftFilterLiveBtn.className = 'btn btnSm' + (draftFilterMode === 'live' ? ' btnPrimary' : '');
+
+        clearIdleDraftsBtn.classList.toggle('hidden', !(canEditPortal() && emptyIdleCount > 0));
+        toggleLiveMonitorBtn.textContent = liveMonitorCollapsed ? 'Show (' + totalDrafts + ')' : 'Hide';
+
+        liveMonitorSub.textContent = totalDrafts
+          ? (liveNowCount + ' live on form \u00b7 ' + incompleteCount + ' left incomplete \u00b7 ' + withDataCount + ' with entered data')
+          : 'Waiting for live form visitors or incomplete drafts\u2026';
+
+        updateLiveSyncBadge();
+
+        if (liveMonitorCollapsed) {
+          liveDraftGrid.classList.add('hidden');
+          liveDraftEmptyMsg.classList.add('hidden');
+          return;
+        }
+
+        const q = searchInput.value.trim().toLowerCase();
+        const visibleList = sorted.filter(function (d) {
+          if (draftFilterMode === 'with_data' && Number(d.filled_count || 0) === 0) return false;
+          if (draftFilterMode === 'live' && !isDraftOnlineNow(d)) return false;
+          if (!q) return true;
+          const hay = [d.full_name, d.email, d.phone, d.department, d.institution, d.current_section]
+            .concat(Object.values((d.answers && typeof d.answers === 'object') ? d.answers : {}).map(TF.formatAnswer))
+            .filter(Boolean).join(' ').toLowerCase();
+          return hay.includes(q);
+        });
+
+        liveDraftGrid.innerHTML = '';
+        liveDraftGrid.classList.toggle('hidden', visibleList.length === 0);
+        liveDraftEmptyMsg.classList.toggle('hidden', visibleList.length > 0);
+        if (!visibleList.length) {
+          liveDraftEmptyMsg.textContent = totalDrafts > 0
+            ? 'No drafts match the selected draft filter or search.'
+            : 'No visitors are currently entering the form or have incomplete drafts.';
+        }
+
+        visibleList.forEach(function (d) {
+          const isOnline = isDraftOnlineNow(d);
+          const filled = Number(d.filled_count || 0);
+          const reqDone = Number(d.required_done || 0);
+          const reqTot = Number(d.required_total || 0);
+          const pct = reqTot > 0 ? Math.min(100, Math.round((reqDone / reqTot) * 100)) : (filled > 0 ? Math.min(100, filled * 12) : 4);
+
+          const card = document.createElement('div');
+          card.className = 'liveDraftCard' + (isOnline ? ' isLive' : '');
+
+          const top = document.createElement('div');
+          top.className = 'liveDraftTop';
+
+          const titleWrap = document.createElement('div');
+          titleWrap.style.minWidth = '0';
+          const nameEl = document.createElement('div');
+          nameEl.className = 'liveDraftName';
+          nameEl.textContent = d.full_name || d.phone || d.email || 'Visitor on Form';
+          const timeEl = document.createElement('div');
+          timeEl.className = 'liveDraftTime';
+          timeEl.textContent = (d.current_section || 'Just Opened Form') + ' \u00b7 ' + formatRelativeAgo(d.last_active_at || d.started_at);
+          titleWrap.appendChild(nameEl);
+          titleWrap.appendChild(timeEl);
+
+          const badge = document.createElement('span');
+          if (isOnline) {
+            badge.className = 'liveBadgeNow';
+            badge.innerHTML = '<span class="livePulseDot"></span> LIVE NOW';
+          } else if (filled > 0) {
+            badge.className = 'liveBadgeIncomplete';
+            badge.textContent = 'NOT COMPLETED';
+          } else {
+            badge.className = 'liveBadgeEmpty';
+            badge.textContent = 'LEFT EMPTY';
+          }
+
+          top.appendChild(titleWrap);
+          top.appendChild(badge);
+          card.appendChild(top);
+
+          const progWrap = document.createElement('div');
+          const progMeta = document.createElement('div');
+          progMeta.className = 'liveProgressMeta';
+          const pLeft = document.createElement('span');
+          pLeft.textContent = filled + ' field(s) entered';
+          const pRight = document.createElement('span');
+          pRight.textContent = reqTot > 0 ? (reqDone + ' / ' + reqTot + ' req') : (pct + '%');
+          progMeta.appendChild(pLeft);
+          progMeta.appendChild(pRight);
+          const bar = document.createElement('div');
+          bar.className = 'liveProgressBar';
+          const fill = document.createElement('div');
+          fill.className = 'liveProgressFill';
+          fill.style.width = pct + '%';
+          bar.appendChild(fill);
+          progWrap.appendChild(progMeta);
+          progWrap.appendChild(bar);
+          card.appendChild(progWrap);
+
+          const snippets = getDraftSnippetItems(d);
+          if (snippets.length) {
+            const snipGrid = document.createElement('div');
+            snipGrid.className = 'liveDraftSnippet';
+            snippets.forEach(function (it) {
+              const item = document.createElement('div');
+              item.className = 'liveSnippetItem';
+              const sp = document.createElement('span');
+              sp.textContent = it.label;
+              const st = document.createElement('strong');
+              st.textContent = it.value;
+              item.appendChild(sp);
+              item.appendChild(st);
+              snipGrid.appendChild(item);
+            });
+            card.appendChild(snipGrid);
+          }
+
+          const actRow = document.createElement('div');
+          actRow.className = 'rowActions';
+          const vBtn = document.createElement('button');
+          vBtn.type = 'button';
+          vBtn.className = 'btn btnSm btnPrimary';
+          vBtn.textContent = 'View Live';
+          vBtn.addEventListener('click', function () { openLiveDraftModal(d); });
+          actRow.appendChild(vBtn);
+
+          const pBtn = document.createElement('button');
+          pBtn.type = 'button';
+          pBtn.className = 'btn btnSm';
+          pBtn.textContent = 'Print';
+          pBtn.addEventListener('click', function () { printRegistrationSlips([d]); });
+          actRow.appendChild(pBtn);
+
+          if (canEditPortal()) {
+            const dBtn = document.createElement('button');
+            dBtn.type = 'button';
+            dBtn.className = 'btn btnSm btnDanger';
+            dBtn.textContent = 'Remove';
+            dBtn.addEventListener('click', function () { deleteLiveDraft(d); });
+            actRow.appendChild(dBtn);
+          }
+
+          card.appendChild(actRow);
+          liveDraftGrid.appendChild(card);
+        });
+      }
+
+      async function refreshLiveDraftsOnly() {
+        const res = await client.from('live_form_drafts')
+          .select(LIVE_DRAFT_SELECT)
+          .order('last_active_at', { ascending: false });
+        if (!res.error && Array.isArray(res.data)) {
+          liveDrafts = res.data;
+          renderLiveDrafts();
+        }
+      }
+
+      function stopRealtimeSubscriptions() {
+        if (realtimeChannel) {
+          client.removeChannel(realtimeChannel);
+          realtimeChannel = null;
+        }
+        realtimeConnected = false;
+        if (liveUiTicker) {
+          clearInterval(liveUiTicker);
+          liveUiTicker = null;
+        }
+        if (liveFallbackPoll) {
+          clearInterval(liveFallbackPoll);
+          liveFallbackPoll = null;
+        }
+        updateLiveSyncBadge();
+      }
+
+      function startRealtimeSubscriptions() {
+        if (realtimeChannel) return;
+
+        realtimeChannel = client
+          .channel('thaiba-admin-live-' + Date.now())
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'registrations' }, function (payload) {
+            if (payload.eventType === 'INSERT' && payload.new) {
+              if (!rows.some(function (r) { return r.id === payload.new.id; })) {
+                rows.unshift(payload.new);
+                justArrivedRegIds.add(payload.new.id);
+                setTimeout(function () { justArrivedRegIds.delete(payload.new.id); }, 3200);
+                populateFilterDropdown();
+                renderRegistrations();
+                updateLiveSyncBadge('New registration received!');
+                setTimeout(function () { updateLiveSyncBadge(); }, 2500);
+              }
+            } else if (payload.eventType === 'UPDATE' && payload.new) {
+              const idx = rows.findIndex(function (r) { return r.id === payload.new.id; });
+              if (idx >= 0) rows[idx] = payload.new;
+              else rows.unshift(payload.new);
+              populateFilterDropdown();
+              renderRegistrations();
+            } else if (payload.eventType === 'DELETE' && payload.old) {
+              rows = rows.filter(function (r) { return r.id !== payload.old.id; });
+              selectedIds.delete(payload.old.id);
+              populateFilterDropdown();
+              renderRegistrations();
+            }
+          })
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'live_form_drafts' }, function (payload) {
+            if ((payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') && payload.new) {
+              const clean = Object.assign({}, payload.new);
+              delete clean.session_secret;
+              const idx = liveDrafts.findIndex(function (x) { return x.session_id === clean.session_id; });
+              if (idx >= 0) liveDrafts[idx] = clean;
+              else liveDrafts.unshift(clean);
+              renderLiveDrafts();
+
+              if (openDraftModalSessionId && openDraftModalSessionId === clean.session_id && !modalBackdrop.classList.contains('hidden')) {
+                modalTitle.textContent = 'Live Entry: ' + (clean.full_name || clean.phone || clean.email || 'Live Visitor');
+                modalBody.innerHTML = '';
+                modalBody.appendChild(renderLiveDraftModalBody(clean));
+              }
+            } else if (payload.eventType === 'DELETE' && payload.old) {
+              const deletedId = payload.old.session_id;
+              const oldItem = liveDrafts.find(function (x) { return x.session_id === deletedId; });
+              liveDrafts = liveDrafts.filter(function (x) { return x.session_id !== deletedId; });
+              renderLiveDrafts();
+
+              if (openDraftModalSessionId && openDraftModalSessionId === deletedId && !modalBackdrop.classList.contains('hidden')) {
+                modalBody.innerHTML = '';
+                modalBody.appendChild(renderLiveDraftModalBody(oldItem || payload.old, 'This visitor just submitted their registration (moved to Completed Registrations) or cleared the draft.'));
+              }
+            }
+          })
+          .subscribe(function (status) {
+            realtimeConnected = status === 'SUBSCRIBED';
+            updateLiveSyncBadge();
+          });
+
+        liveUiTicker = setInterval(function () {
+          if (dashView.classList.contains('hidden')) return;
+          renderLiveDrafts();
+        }, 10000);
+
+        liveFallbackPoll = setInterval(function () {
+          if (dashView.classList.contains('hidden') || document.visibilityState === 'hidden') return;
+          refreshLiveDraftsOnly();
+        }, 15000);
+      }
+
       async function loadAllData() {
         setBanner(dashMsg, '');
         refreshBtn.disabled = true;
 
-        const [cfg, regRes] = await Promise.all([
+        const [cfg, regRes, draftRes] = await Promise.all([
           TF.fetchLiveFormConfig(client),
-          client.from('registrations').select('*').order('created_at', { ascending: false })
+          client.from('registrations').select('*').order('created_at', { ascending: false }),
+          client.from('live_form_drafts').select(LIVE_DRAFT_SELECT).order('last_active_at', { ascending: false })
         ]);
 
         refreshBtn.disabled = false;
@@ -1886,6 +2384,11 @@
           draftConfig = TF.clone(liveConfig);
           renderBuilder();
           markDirty(false, 'Loaded live configuration');
+        }
+
+        if (!draftRes.error && Array.isArray(draftRes.data)) {
+          liveDrafts = draftRes.data;
+          renderLiveDrafts();
         }
 
         if (regRes.error) {
@@ -3267,7 +3770,41 @@
       tabRegBtn.addEventListener('click', function () { switchTab('reg'); });
       tabBuilderBtn.addEventListener('click', function () { switchTab('builder'); });
       tabAccessBtn.addEventListener('click', function () { switchTab('access'); });
-      searchInput.addEventListener('input', renderRegistrations);
+      searchInput.addEventListener('input', function () {
+        renderRegistrations();
+        renderLiveDrafts();
+      });
+      draftFilterAllBtn.addEventListener('click', function () {
+        draftFilterMode = 'all';
+        renderLiveDrafts();
+      });
+      draftFilterDataBtn.addEventListener('click', function () {
+        draftFilterMode = 'with_data';
+        renderLiveDrafts();
+      });
+      draftFilterLiveBtn.addEventListener('click', function () {
+        draftFilterMode = 'live';
+        renderLiveDrafts();
+      });
+      toggleLiveMonitorBtn.addEventListener('click', function () {
+        liveMonitorCollapsed = !liveMonitorCollapsed;
+        renderLiveDrafts();
+      });
+      clearIdleDraftsBtn.addEventListener('click', async function () {
+        if (!canEditPortal()) return;
+        const emptyIds = liveDrafts
+          .filter(function (d) { return !isDraftOnlineNow(d) && Number(d.filled_count || 0) === 0; })
+          .map(function (d) { return d.session_id; });
+        if (!emptyIds.length) return;
+        const res = await client.from('live_form_drafts').delete().in('session_id', emptyIds);
+        if (res.error) {
+          setBanner(dashMsg, 'Failed to clear idle drafts: ' + res.error.message, 'error');
+          return;
+        }
+        const idSet = new Set(emptyIds);
+        liveDrafts = liveDrafts.filter(function (d) { return !idSet.has(d.session_id); });
+        renderLiveDrafts();
+      });
       filterSelect.addEventListener('change', renderRegistrations);
       sortSelect.addEventListener('change', renderRegistrations);
       tableModeBtn.addEventListener('click', function () {
@@ -3349,14 +3886,17 @@
       function handleSession(session) {
         const user = session && session.user ? session.user : null;
         if (!user) {
+          stopRealtimeSubscriptions();
           loginView.classList.remove('hidden');
           dashView.classList.add('hidden');
           rows = [];
+          liveDrafts = [];
           return;
         }
 
         const role = String((user.app_metadata && user.app_metadata.role) || '').toLowerCase();
         if (role !== 'admin' && role !== 'editor' && role !== 'viewer') {
+          stopRealtimeSubscriptions();
           loginView.classList.remove('hidden');
           dashView.classList.add('hidden');
           setBanner(loginMsg, 'Access denied: this account does not have portal privileges.', 'error');
@@ -3375,6 +3915,7 @@
         loginView.classList.add('hidden');
         dashView.classList.remove('hidden');
         loadAllData();
+        startRealtimeSubscriptions();
       }
 
       client.auth.getSession().then(function (res) {

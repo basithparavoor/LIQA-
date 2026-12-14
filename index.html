@@ -103,6 +103,7 @@
       const closedMeta = document.getElementById('closedMeta');
 
       const SUBMISSION_STORAGE_KEY = 'thaiba_liqa_submission_v1';
+      const DRAFT_STORAGE_KEY = 'thaiba_liqa_live_draft_v1';
 
       let activeConfig = TF.clone(TF.DEFAULT_FORM_CONFIG);
       let values = {};
@@ -110,6 +111,191 @@
       const fieldDomMap = new Map();
       const sameAsWatchers = [];
       const dependentUpdaters = [];
+
+      let draftTrackingActive = false;
+      let isRenderingForm = false;
+      let draftSyncTimer = null;
+      let draftHeartbeatTimer = null;
+      let lastFocusedSection = '';
+
+      function createUuidV4() {
+        if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+          return window.crypto.randomUUID();
+        }
+        return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function (c) {
+          const r = (Math.random() * 16) | 0;
+          const v = c === 'x' ? r : ((r & 0x3) | 0x8);
+          return v.toString(16);
+        });
+      }
+
+      function createSecretToken() {
+        return Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2) + Date.now().toString(36);
+      }
+
+      function loadLocalDraftState() {
+        try {
+          const raw = window.localStorage.getItem(DRAFT_STORAGE_KEY);
+          if (!raw) return null;
+          const parsed = JSON.parse(raw);
+          if (parsed && parsed.sessionId && parsed.sessionSecret) return parsed;
+        } catch (_e) {}
+        return null;
+      }
+
+      function getOrCreateDraftIdentity() {
+        let state = loadLocalDraftState();
+        if (!state) {
+          state = {
+            sessionId: createUuidV4(),
+            sessionSecret: createSecretToken(),
+            answers: {}
+          };
+          try {
+            window.localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(state));
+          } catch (_e) {}
+        }
+        return state;
+      }
+
+      let draftIdentity = getOrCreateDraftIdentity();
+
+      function saveLocalDraftState() {
+        if (!draftTrackingActive) return;
+        try {
+          draftIdentity.answers = values;
+          window.localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(draftIdentity));
+        } catch (_e) {}
+      }
+
+      function clearLocalDraftState() {
+        try {
+          window.localStorage.removeItem(DRAFT_STORAGE_KEY);
+        } catch (_e) {}
+      }
+
+      function buildDraftPayload(isOnline) {
+        const vis = TF.computeVisibility(activeConfig, values);
+        const visibleAnswers = {};
+        const labels = {};
+        let filledCount = 0;
+        let reqTotal = 0;
+        let reqDone = 0;
+        let firstFilledSection = '';
+
+        TF.flattenFields(activeConfig).forEach(function (item) {
+          const f = item.field;
+          if (!vis.visibleFieldIds.has(f.id)) return;
+
+          const raw = values[f.id];
+          const clean = Array.isArray(raw)
+            ? raw.slice()
+            : (raw == null ? '' : String(raw).trim());
+          const hasText = Array.isArray(clean) ? clean.length > 0 : clean !== '';
+
+          if (hasText) {
+            visibleAnswers[f.id] = clean;
+            labels[f.id] = f.label;
+            const defaultStr = f.defaultValue === undefined || f.defaultValue === null ? '' : String(f.defaultValue);
+            const isDefaultNumberZero = f.type === 'number' && !Array.isArray(clean) && clean === defaultStr;
+            if (!isDefaultNumberZero) {
+              filledCount += 1;
+              if (!firstFilledSection && item.section && item.section.title) {
+                firstFilledSection = item.section.title;
+              }
+            }
+          }
+
+          if (f.required) {
+            reqTotal += 1;
+            if (hasText) reqDone += 1;
+          }
+        });
+
+        const currentSection = lastFocusedSection || firstFilledSection || (filledCount > 0 ? 'In Progress' : 'Just Opened Form');
+        return {
+          p_session_id: draftIdentity.sessionId,
+          p_session_secret: draftIdentity.sessionSecret,
+          p_is_online: isOnline !== false,
+          p_full_name: visibleAnswers.full_name || '',
+          p_email: visibleAnswers.email || '',
+          p_phone: visibleAnswers.phone || '',
+          p_department: visibleAnswers.department || '',
+          p_institution: visibleAnswers.institution || visibleAnswers.moral_division || visibleAnswers.moral_unit || '',
+          p_attending_liqa: visibleAnswers.attending_liqa || '',
+          p_current_section: currentSection,
+          p_filled_count: filledCount,
+          p_required_done: reqDone,
+          p_required_total: reqTotal,
+          p_answers: visibleAnswers,
+          p_meta: {
+            labels: labels,
+            formTitle: activeConfig.branding && activeConfig.branding.title ? activeConfig.branding.title : ''
+          }
+        };
+      }
+
+      async function syncLiveDraftNow(isOnline) {
+        if (!client || !draftTrackingActive) return;
+        try {
+          const payload = buildDraftPayload(isOnline);
+          await client.rpc('upsert_live_draft', payload);
+        } catch (_e) {}
+      }
+
+      function scheduleLiveDraftSync(fast) {
+        if (!draftTrackingActive || isRenderingForm) return;
+        saveLocalDraftState();
+        if (draftSyncTimer) clearTimeout(draftSyncTimer);
+        draftSyncTimer = setTimeout(function () {
+          draftSyncTimer = null;
+          syncLiveDraftNow(document.visibilityState !== 'hidden');
+        }, fast ? 200 : 650);
+      }
+
+      function sendDraftKeepalive(isOnline) {
+        if (!draftTrackingActive) return;
+        const cfg = window.THAIBA_SUPABASE_CONFIG;
+        if (!cfg || !cfg.url || !cfg.anonKey || typeof fetch !== 'function') return;
+        try {
+          const payload = buildDraftPayload(isOnline);
+          fetch(cfg.url.replace(/\/+$/, '') + '/rest/v1/rpc/upsert_live_draft', {
+            method: 'POST',
+            keepalive: true,
+            headers: {
+              'Content-Type': 'application/json',
+              'apikey': cfg.anonKey,
+              'Authorization': 'Bearer ' + cfg.anonKey
+            },
+            body: JSON.stringify(payload)
+          }).catch(function () {});
+        } catch (_e) {}
+      }
+
+      function initDefaultValues(config) {
+        const next = {};
+        const savedAnswers = (draftIdentity && draftIdentity.answers && typeof draftIdentity.answers === 'object')
+          ? draftIdentity.answers
+          : {};
+        TF.flattenFields(config).forEach(function (item) {
+          const f = item.field;
+          const savedVal = savedAnswers[f.id];
+          if (f.type === 'checkbox') {
+            if (Array.isArray(savedVal)) {
+              next[f.id] = savedVal.slice();
+            } else {
+              next[f.id] = Array.isArray(f.defaultValue) ? f.defaultValue.slice() : [];
+            }
+          } else if (savedVal !== undefined && savedVal !== null && String(savedVal) !== '') {
+            next[f.id] = String(savedVal);
+          } else if (f.defaultValue !== undefined && f.defaultValue !== '') {
+            next[f.id] = String(f.defaultValue);
+          } else {
+            next[f.id] = '';
+          }
+        });
+        return next;
+      }
 
       function showMessage(text, isSuccess) {
         statusMsg.textContent = text;
@@ -119,21 +305,6 @@
       function clearMessage() {
         statusMsg.textContent = '';
         statusMsg.className = 'hidden';
-      }
-
-      function initDefaultValues(config) {
-        const next = {};
-        TF.flattenFields(config).forEach(function (item) {
-          const f = item.field;
-          if (f.type === 'checkbox') {
-            next[f.id] = Array.isArray(f.defaultValue) ? f.defaultValue.slice() : [];
-          } else if (f.defaultValue !== undefined && f.defaultValue !== '') {
-            next[f.id] = String(f.defaultValue);
-          } else {
-            next[f.id] = '';
-          }
-        });
-        return next;
       }
 
       function applyBranding(b) {
@@ -200,14 +371,18 @@
             const pinId = field.pinLookupField || 'pin';
             const pinVal = String(values[pinId] || '').trim();
             if (pinVal === lastPin) return;
+            const prevOffice = lastPin === '' ? String(values[id] || '').trim() : '';
             lastPin = pinVal;
-            values[id] = '';
-            fallbackInput.value = '';
+            if (!prevOffice) {
+              values[id] = '';
+              fallbackInput.value = '';
+            }
 
             if (!/^\d{6}$/.test(pinVal)) {
               setManualMode(false, pinVal ? 'Enter all 6 digits of PIN code.' : 'Enter a 6-digit PIN code first.');
               sel.innerHTML = '<option value="">Enter 6-digit PIN first</option>';
               sel.value = '';
+              values[id] = '';
               syncVisibilityAndProgress();
               return;
             }
@@ -235,11 +410,15 @@
                 sel.appendChild(o);
               });
 
-              if (res.offices.length === 1) {
+              if (prevOffice && res.offices.includes(prevOffice)) {
+                sel.value = prevOffice;
+                values[id] = prevOffice;
+              } else if (res.offices.length === 1) {
                 sel.value = res.offices[0];
                 values[id] = res.offices[0];
               } else {
                 sel.value = '';
+                values[id] = '';
               }
 
               // Auto-fill State & District if currently blank
@@ -585,7 +764,47 @@
         return { el: input, inputs: [input], syncValue: function () { input.value = values[id] || ''; } };
       }
 
+      function startLiveDraftSession() {
+        draftTrackingActive = true;
+        syncLiveDraftNow(document.visibilityState !== 'hidden');
+        if (draftHeartbeatTimer) clearInterval(draftHeartbeatTimer);
+        draftHeartbeatTimer = setInterval(function () {
+          if (draftTrackingActive && document.visibilityState === 'visible') {
+            syncLiveDraftNow(true);
+          }
+        }, 20000);
+      }
+
+      function stopLiveDraftSession() {
+        draftTrackingActive = false;
+        if (draftSyncTimer) {
+          clearTimeout(draftSyncTimer);
+          draftSyncTimer = null;
+        }
+        if (draftHeartbeatTimer) {
+          clearInterval(draftHeartbeatTimer);
+          draftHeartbeatTimer = null;
+        }
+      }
+
+      document.addEventListener('visibilitychange', function () {
+        if (!draftTrackingActive) return;
+        saveLocalDraftState();
+        if (document.visibilityState === 'hidden') {
+          sendDraftKeepalive(false);
+        } else {
+          syncLiveDraftNow(true);
+        }
+      });
+
+      window.addEventListener('pagehide', function () {
+        if (!draftTrackingActive) return;
+        saveLocalDraftState();
+        sendDraftKeepalive(false);
+      });
+
       function renderForm(config) {
+        isRenderingForm = true;
         activeConfig = config;
         values = initDefaultValues(config);
         applyBranding(config.branding);
@@ -599,6 +818,8 @@
         (config.sections || []).forEach(function (sec, idx) {
           const secEl = document.createElement('section');
           secEl.className = 'formSection';
+          secEl.addEventListener('focusin', function () { lastFocusedSection = sec.title; });
+          secEl.addEventListener('click', function () { lastFocusedSection = sec.title; });
 
           const header = document.createElement('div');
           header.className = 'sectionHeader';
@@ -723,6 +944,8 @@
           window.festosEnhanceSelects(sectionsRoot);
         }
         syncVisibilityAndProgress();
+        isRenderingForm = false;
+        startLiveDraftSession();
       }
 
       function syncVisibilityAndProgress() {
@@ -779,6 +1002,7 @@
         } else {
           progressWrap.classList.add('hidden');
         }
+        scheduleLiveDraftSync(false);
       }
 
       function validateVisibleRules(vis) {
@@ -919,6 +1143,12 @@
               items: items
             };
             saveSubmissionSnapshot(snapshot);
+            stopLiveDraftSession();
+            clearLocalDraftState();
+            client.rpc('complete_live_draft', {
+              p_session_id: draftIdentity.sessionId,
+              p_session_secret: draftIdentity.sessionSecret
+            }).then(function () {}, function () {});
             showSubmittedView(snapshot);
           }
         } catch (err) {
