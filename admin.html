@@ -71,18 +71,29 @@
         <div class="statCard">
           <div class="statLabel">Total Submissions</div>
           <div id="statTotal" class="statValue">0</div>
+          <div id="statTodaySub" class="statSub">0 submitted today</div>
         </div>
         <div class="statCard">
-          <div class="statLabel">Submitted Today</div>
-          <div id="statToday" class="statValue">0</div>
+          <div class="statLabel">Coming to Liqa'</div>
+          <div id="statAttending" class="statValue">0</div>
+          <div id="statAttendingSub" class="statSub">0 not attending</div>
         </div>
         <div class="statCard">
-          <div class="statLabel">Filtered View</div>
-          <div id="statFiltered" class="statValue">0</div>
+          <div class="statLabel">Total Headcount</div>
+          <div id="statHeadcount" class="statValue">0</div>
+          <div id="statHeadcountSub" class="statSub">0 registrants + 0 family</div>
         </div>
         <div class="statCard">
-          <div class="statLabel">Collected Emails</div>
-          <div id="statEmails" class="statValue">0</div>
+          <div class="statLabel">Meals &amp; Emails</div>
+          <div id="statMeals" class="statValue">0 / 0</div>
+          <div id="statMealsSub" class="statSub">VEG / NON-VEG &middot; 0 emails</div>
+        </div>
+      </div>
+
+      <div class="quickFilterRow">
+        <div id="quickFilterChips" class="quickFilterChips"></div>
+        <div class="actions">
+          <button id="tableModeBtn" class="btn btnSm" type="button">View: Summary</button>
         </div>
       </div>
 
@@ -90,6 +101,12 @@
         <input id="searchInput" class="search" placeholder="Search name, email, phone, place, district, institution&hellip;" />
         <select id="filterSelect" class="control">
           <option value="">All records</option>
+        </select>
+        <select id="sortSelect" class="control">
+          <option value="newest">Sort: Newest First</option>
+          <option value="oldest">Sort: Oldest First</option>
+          <option value="name_asc">Sort: Name (A–Z)</option>
+          <option value="arrival_asc">Sort: Arrival Date</option>
         </select>
         <button id="refreshBtn" class="btn" type="button">Refresh</button>
         <button id="copyEmailsBtn" class="btn" type="button" disabled>Copy Emails</button>
@@ -270,12 +287,19 @@
       const builderPanel = document.getElementById('builderPanel');
 
       const statTotal = document.getElementById('statTotal');
-      const statToday = document.getElementById('statToday');
-      const statFiltered = document.getElementById('statFiltered');
-      const statEmails = document.getElementById('statEmails');
+      const statTodaySub = document.getElementById('statTodaySub');
+      const statAttending = document.getElementById('statAttending');
+      const statAttendingSub = document.getElementById('statAttendingSub');
+      const statHeadcount = document.getElementById('statHeadcount');
+      const statHeadcountSub = document.getElementById('statHeadcountSub');
+      const statMeals = document.getElementById('statMeals');
+      const statMealsSub = document.getElementById('statMealsSub');
 
+      const quickFilterChips = document.getElementById('quickFilterChips');
+      const tableModeBtn = document.getElementById('tableModeBtn');
       const searchInput = document.getElementById('searchInput');
       const filterSelect = document.getElementById('filterSelect');
+      const sortSelect = document.getElementById('sortSelect');
       const refreshBtn = document.getElementById('refreshBtn');
       const copyEmailsBtn = document.getElementById('copyEmailsBtn');
       const csvBtn = document.getElementById('csvBtn');
@@ -348,6 +372,8 @@
       let isDirty = false;
       let rows = [];
       let activeTab = 'reg';
+      let quickFilter = 'all';
+      let tableViewMode = 'summary'; // 'summary' | 'full'
       const expandedFieldIds = new Set();
 
       function setBanner(el, text, kind) {
@@ -484,12 +510,27 @@
         if (window.festosEnhanceSingleSelect) window.festosEnhanceSingleSelect(filterSelect);
       }
 
+      function matchesQuickFilter(r, qf) {
+        if (qf === 'all') return true;
+        const att = getRowValue(r, 'attending_liqa').toUpperCase();
+        const fam = getRowValue(r, 'with_family').toUpperCase();
+        const food = getRowValue(r, 'food_preference').toUpperCase();
+        if (qf === 'attending_yes') return att === 'YES';
+        if (qf === 'attending_no') return att === 'NO';
+        if (qf === 'with_family') return fam === 'YES' && att !== 'NO';
+        if (qf === 'veg') return food === 'VEG' && att !== 'NO';
+        if (qf === 'nonveg') return food === 'NON-VEG' && att !== 'NO';
+        return true;
+      }
+
       function getFilteredRows() {
         const q = searchInput.value.trim().toLowerCase();
         const ff = getFilterField();
         const fVal = filterSelect.value;
+        const sortBy = sortSelect ? sortSelect.value : 'newest';
 
-        return rows.filter(function (r) {
+        const list = rows.filter(function (r) {
+          if (!matchesQuickFilter(r, quickFilter)) return false;
           if (ff && fVal) {
             const rv = getRowValue(r, ff.id);
             if (!rv.split(',').map(function (s) { return s.trim(); }).includes(fVal) && rv !== fVal) {
@@ -506,42 +547,196 @@
           });
           return parts.join(' ').toLowerCase().includes(q);
         });
-      }
 
-      function openRowDetailModal(row) {
-        const wrap = document.createElement('div');
-        const list = document.createElement('div');
-        list.className = 'detailList';
-
-        const metaLabels = (row.meta && row.meta.labels) ? row.meta.labels : {};
-        const cols = getDisplayColumns();
-
-        const submittedItem = document.createElement('div');
-        submittedItem.className = 'detailItem';
-        const sl = document.createElement('label');
-        sl.textContent = 'Submitted At';
-        const sv = document.createElement('div');
-        sv.textContent = new Date(row.created_at).toLocaleString();
-        submittedItem.appendChild(sl);
-        submittedItem.appendChild(sv);
-        list.appendChild(submittedItem);
-
-        cols.forEach(function (col) {
-          const val = getRowValue(row, col.id);
-          if (val === '') return;
-          const item = document.createElement('div');
-          item.className = 'detailItem';
-          const lbl = document.createElement('label');
-          lbl.textContent = metaLabels[col.id] || col.label;
-          const d = document.createElement('div');
-          d.textContent = val;
-          item.appendChild(lbl);
-          item.appendChild(d);
-          list.appendChild(item);
+        list.sort(function (a, b) {
+          if (sortBy === 'oldest') {
+            return new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
+          }
+          if (sortBy === 'name_asc') {
+            const na = (getRowValue(a, 'full_name') || getRowValue(a, 'place') || '').toLowerCase();
+            const nb = (getRowValue(b, 'full_name') || getRowValue(b, 'place') || '').toLowerCase();
+            return na.localeCompare(nb);
+          }
+          if (sortBy === 'arrival_asc') {
+            const aa = (getRowValue(a, 'arrival_date') + ' ' + getRowValue(a, 'arrival_time')).trim() || '9999';
+            const ab = (getRowValue(b, 'arrival_date') + ' ' + getRowValue(b, 'arrival_time')).trim() || '9999';
+            return aa.localeCompare(ab);
+          }
+          return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
         });
 
-        wrap.appendChild(list);
-        openModal('Submission Details', wrap);
+        return list;
+      }
+
+      function openRowDetailModal(row, filteredList, idx) {
+        const listRef = Array.isArray(filteredList) && filteredList.length ? filteredList : [row];
+        const curIdx = typeof idx === 'number' && idx >= 0 ? idx : Math.max(0, listRef.findIndex(function (x) { return x.id === row.id; }));
+
+        const wrap = document.createElement('div');
+        const metaLabels = (row.meta && row.meta.labels) ? row.meta.labels : {};
+        const name = getRowValue(row, 'full_name') || getRowValue(row, 'place') || 'Registration';
+        const att = getRowValue(row, 'attending_liqa').toUpperCase();
+        const email = getRowValue(row, 'email').trim();
+        const phone = getRowValue(row, 'phone').trim();
+        const wa = (getRowValue(row, 'whatsapp') || phone).replace(/[^\d]/g, '');
+
+        // Top action & navigation bar
+        const bar = document.createElement('div');
+        bar.className = 'detailModalBar';
+
+        const leftInfo = document.createElement('div');
+        leftInfo.style.display = 'flex';
+        leftInfo.style.alignItems = 'center';
+        leftInfo.style.gap = '8px';
+        leftInfo.style.flexWrap = 'wrap';
+
+        if (att === 'YES' || att === 'NO') {
+          const badge = document.createElement('span');
+          badge.className = 'statusPill ' + (att === 'YES' ? 'yes' : 'no');
+          badge.textContent = att === 'YES' ? "Coming to Liqa'" : 'Not Coming';
+          leftInfo.appendChild(badge);
+        }
+
+        const timeSpan = document.createElement('span');
+        timeSpan.className = 'cellSecondary';
+        timeSpan.textContent = 'Submitted ' + new Date(row.created_at).toLocaleString();
+        leftInfo.appendChild(timeSpan);
+
+        const acts = document.createElement('div');
+        acts.className = 'rowActions';
+        acts.style.flexWrap = 'wrap';
+
+        if (email) {
+          const ce = document.createElement('button');
+          ce.type = 'button';
+          ce.className = 'btn btnSm';
+          ce.textContent = 'Copy Email';
+          ce.addEventListener('click', function () {
+            if (navigator.clipboard) navigator.clipboard.writeText(email);
+            ce.textContent = 'Copied!';
+            setTimeout(function () { ce.textContent = 'Copy Email'; }, 1400);
+          });
+          acts.appendChild(ce);
+        }
+
+        if (phone) {
+          const cp = document.createElement('button');
+          cp.type = 'button';
+          cp.className = 'btn btnSm';
+          cp.textContent = 'Copy Phone';
+          cp.addEventListener('click', function () {
+            if (navigator.clipboard) navigator.clipboard.writeText(phone);
+            cp.textContent = 'Copied!';
+            setTimeout(function () { cp.textContent = 'Copy Phone'; }, 1400);
+          });
+          acts.appendChild(cp);
+        }
+
+        if (wa && wa.length >= 10) {
+          const waDigits = wa.length === 10 ? ('91' + wa) : wa;
+          const waLink = document.createElement('a');
+          waLink.className = 'btn btnSm';
+          waLink.href = 'https://wa.me/' + waDigits;
+          waLink.target = '_blank';
+          waLink.rel = 'noopener';
+          waLink.textContent = 'WhatsApp ↗';
+          acts.appendChild(waLink);
+        }
+
+        if (listRef.length > 1) {
+          const prevB = document.createElement('button');
+          prevB.type = 'button';
+          prevB.className = 'btn btnSm';
+          prevB.textContent = '← Prev';
+          prevB.disabled = curIdx <= 0;
+          prevB.addEventListener('click', function () {
+            openRowDetailModal(listRef[curIdx - 1], listRef, curIdx - 1);
+          });
+
+          const nextB = document.createElement('button');
+          nextB.type = 'button';
+          nextB.className = 'btn btnSm';
+          nextB.textContent = 'Next →';
+          nextB.disabled = curIdx >= listRef.length - 1;
+          nextB.addEventListener('click', function () {
+            openRowDetailModal(listRef[curIdx + 1], listRef, curIdx + 1);
+          });
+
+          acts.appendChild(prevB);
+          acts.appendChild(nextB);
+        }
+
+        bar.appendChild(leftInfo);
+        bar.appendChild(acts);
+        wrap.appendChild(bar);
+
+        // Grouped sections from liveConfig
+        const renderedKeys = new Set();
+
+        (liveConfig.sections || []).forEach(function (sec) {
+          const secItems = [];
+          (sec.fields || []).forEach(function (fld) {
+            const val = getRowValue(row, fld.id);
+            if (val !== '') {
+              renderedKeys.add(fld.id);
+              secItems.push({ label: metaLabels[fld.id] || fld.label, value: val });
+            }
+          });
+          if (!secItems.length) return;
+
+          const h = document.createElement('div');
+          h.className = 'detailSectionTitle';
+          h.textContent = sec.title;
+          wrap.appendChild(h);
+
+          const grid = document.createElement('div');
+          grid.className = 'detailList';
+          secItems.forEach(function (it) {
+            const item = document.createElement('div');
+            item.className = 'detailItem';
+            const lbl = document.createElement('label');
+            lbl.textContent = it.label;
+            const d = document.createElement('div');
+            d.textContent = it.value;
+            item.appendChild(lbl);
+            item.appendChild(d);
+            grid.appendChild(item);
+          });
+          wrap.appendChild(grid);
+        });
+
+        // Any extra/legacy fields not in current liveConfig
+        const extraItems = [];
+        getDisplayColumns().forEach(function (col) {
+          if (renderedKeys.has(col.id)) return;
+          const val = getRowValue(row, col.id);
+          if (val !== '') {
+            extraItems.push({ label: metaLabels[col.id] || col.label, value: val });
+          }
+        });
+        if (extraItems.length) {
+          const h = document.createElement('div');
+          h.className = 'detailSectionTitle';
+          h.textContent = 'Additional Responses';
+          wrap.appendChild(h);
+
+          const grid = document.createElement('div');
+          grid.className = 'detailList';
+          extraItems.forEach(function (it) {
+            const item = document.createElement('div');
+            item.className = 'detailItem';
+            const lbl = document.createElement('label');
+            lbl.textContent = it.label;
+            const d = document.createElement('div');
+            d.textContent = it.value;
+            item.appendChild(lbl);
+            item.appendChild(d);
+            grid.appendChild(item);
+          });
+          wrap.appendChild(grid);
+        }
+
+        openModal(name + (listRef.length > 1 ? ' (' + (curIdx + 1) + ' of ' + listRef.length + ')' : ''), wrap);
       }
 
       function openCollectedEmailsModal() {
@@ -603,6 +798,36 @@
         renderRegistrations();
       }
 
+      function renderQuickFilterChips() {
+        const defs = [
+          { id: 'all', label: 'All' },
+          { id: 'attending_yes', label: "Coming to Liqa'" },
+          { id: 'attending_no', label: 'Not Coming' },
+          { id: 'with_family', label: 'With Family' },
+          { id: 'veg', label: 'VEG' },
+          { id: 'nonveg', label: 'NON-VEG' }
+        ];
+        quickFilterChips.innerHTML = '';
+        defs.forEach(function (d) {
+          const count = rows.filter(function (r) { return matchesQuickFilter(r, d.id); }).length;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'qfChip' + (quickFilter === d.id ? ' active' : '');
+          const lbl = document.createElement('span');
+          lbl.textContent = d.label;
+          const cnt = document.createElement('span');
+          cnt.className = 'qfCount';
+          cnt.textContent = String(count);
+          btn.appendChild(lbl);
+          btn.appendChild(cnt);
+          btn.addEventListener('click', function () {
+            quickFilter = d.id;
+            renderRegistrations();
+          });
+          quickFilterChips.appendChild(btn);
+        });
+      }
+
       function renderRegistrations() {
         const filtered = getFilteredRows();
         const todayStr = new Date().toDateString();
@@ -610,48 +835,229 @@
         const allEmails = collectEmailsFromRows(rows);
         const filteredEmails = collectEmailsFromRows(filtered);
 
+        let attYes = 0;
+        let attNo = 0;
+        let famHeads = 0;
+        let vegCount = 0;
+        let nonVegCount = 0;
+
+        rows.forEach(function (r) {
+          const att = getRowValue(r, 'attending_liqa').toUpperCase();
+          const fam = getRowValue(r, 'with_family').toUpperCase();
+          const food = getRowValue(r, 'food_preference').toUpperCase();
+          const famTot = Number(getRowValue(r, 'family_total') || 0);
+
+          if (att === 'YES') attYes += 1;
+          else if (att === 'NO') attNo += 1;
+
+          if (att !== 'NO') {
+            const headsHere = 1 + (fam === 'YES' && famTot > 0 ? famTot : 0);
+            if (fam === 'YES' && famTot > 0) famHeads += famTot;
+            if (food === 'VEG') vegCount += headsHere;
+            if (food === 'NON-VEG') nonVegCount += headsHere;
+          }
+        });
+
+        const baseAttending = attYes > 0 ? attYes : rows.filter(function (r) { return getRowValue(r, 'attending_liqa').toUpperCase() !== 'NO'; }).length;
+        const totalHeads = baseAttending + famHeads;
+
         statTotal.textContent = String(rows.length);
-        statToday.textContent = String(todayCount);
-        statFiltered.textContent = String(filtered.length);
-        statEmails.textContent = String(allEmails.length);
+        statTodaySub.textContent = todayCount + ' submitted today' + (filtered.length !== rows.length ? (' · ' + filtered.length + ' shown') : '');
+        statAttending.textContent = String(attYes);
+        statAttendingSub.textContent = attNo + ' not attending';
+        statHeadcount.textContent = String(totalHeads);
+        statHeadcountSub.textContent = baseAttending + ' registrant(s) + ' + famHeads + ' family';
+        statMeals.textContent = vegCount + ' / ' + nonVegCount;
+        statMealsSub.textContent = 'VEG / NON-VEG heads · ' + allEmails.length + ' email(s)';
 
         csvBtn.disabled = filtered.length === 0;
         copyEmailsBtn.disabled = filteredEmails.length === 0;
         copyEmailsBtn.textContent = 'Copy Emails (' + filteredEmails.length + ')';
+        tableModeBtn.textContent = tableViewMode === 'full' ? 'View: All Columns' : 'View: Summary';
+
+        renderQuickFilterChips();
 
         const allCols = getDisplayColumns();
-        const tableCols = allCols.slice(0, 7);
-
         tableHead.innerHTML = '';
+        tableBody.innerHTML = '';
+        mobileCards.innerHTML = '';
+
         const headTr = document.createElement('tr');
-        const thSub = document.createElement('th');
-        thSub.textContent = 'Submitted';
-        headTr.appendChild(thSub);
-        tableCols.forEach(function (c) {
-          const th = document.createElement('th');
-          th.textContent = c.label;
-          headTr.appendChild(th);
-        });
+        if (tableViewMode === 'full') {
+          const thSub = document.createElement('th');
+          thSub.textContent = 'Submitted';
+          headTr.appendChild(thSub);
+          allCols.forEach(function (c) {
+            const th = document.createElement('th');
+            th.textContent = c.label;
+            headTr.appendChild(th);
+          });
+        } else {
+          ['Registrant', 'Contact', 'Location', 'Institution', "Liqa' & Hospitality", 'Travel Schedule'].forEach(function (h) {
+            const th = document.createElement('th');
+            th.textContent = h;
+            headTr.appendChild(th);
+          });
+        }
         const thAct = document.createElement('th');
         thAct.textContent = 'Actions';
         headTr.appendChild(thAct);
         tableHead.appendChild(headTr);
 
-        tableBody.innerHTML = '';
-        mobileCards.innerHTML = '';
-
-        filtered.forEach(function (r) {
+        filtered.forEach(function (r, rIdx) {
           const tr = document.createElement('tr');
-          const tdDate = document.createElement('td');
-          tdDate.textContent = new Date(r.created_at).toLocaleString();
-          tr.appendChild(tdDate);
-
-          tableCols.forEach(function (c) {
-            const td = document.createElement('td');
-            const val = getRowValue(r, c.id);
-            td.textContent = val || '—';
-            tr.appendChild(td);
+          tr.className = 'regRowClickable';
+          tr.addEventListener('click', function (ev) {
+            if (ev.target.closest('button, a')) return;
+            openRowDetailModal(r, filtered, rIdx);
           });
+
+          const fullName = getRowValue(r, 'full_name');
+          const email = getRowValue(r, 'email');
+          const phone = getRowValue(r, 'phone');
+          const whatsapp = getRowValue(r, 'whatsapp');
+          const place = getRowValue(r, 'place');
+          const postOffice = getRowValue(r, 'post_office');
+          const district = getRowValue(r, 'district');
+          const state = getRowValue(r, 'state');
+          const pin = getRowValue(r, 'pin');
+          const dept = getRowValue(r, 'department');
+          const inst = getRowValue(r, 'institution');
+          const desig = getRowValue(r, 'designation');
+          const att = getRowValue(r, 'attending_liqa').toUpperCase();
+          const food = getRowValue(r, 'food_preference').toUpperCase();
+          const fam = getRowValue(r, 'with_family').toUpperCase();
+          const famTot = getRowValue(r, 'family_total');
+          const famM = getRowValue(r, 'male_members');
+          const famF = getRowValue(r, 'female_members');
+          const famA = getRowValue(r, 'adult_members');
+          const famC = getRowValue(r, 'child_members');
+          const arrDate = getRowValue(r, 'arrival_date');
+          const arrTime = getRowValue(r, 'arrival_time');
+          const depDate = getRowValue(r, 'departure_date');
+          const depTime = getRowValue(r, 'departure_time');
+
+          if (tableViewMode === 'full') {
+            const tdDate = document.createElement('td');
+            tdDate.textContent = new Date(r.created_at).toLocaleString();
+            tr.appendChild(tdDate);
+
+            allCols.forEach(function (c) {
+              const td = document.createElement('td');
+              td.textContent = getRowValue(r, c.id) || '—';
+              tr.appendChild(td);
+            });
+          } else {
+            // 1. Registrant
+            const tdReg = document.createElement('td');
+            const p1 = document.createElement('div');
+            p1.className = 'cellPrimary';
+            p1.textContent = fullName || place || 'Registrant';
+            const s1 = document.createElement('div');
+            s1.className = 'cellSecondary';
+            s1.textContent = [desig, new Date(r.created_at).toLocaleDateString()].filter(Boolean).join(' · ');
+            tdReg.appendChild(p1);
+            tdReg.appendChild(s1);
+            tr.appendChild(tdReg);
+
+            // 2. Contact
+            const tdContact = document.createElement('td');
+            const c1 = document.createElement('div');
+            c1.className = 'cellPrimary';
+            c1.style.fontWeight = '600';
+            c1.textContent = phone || email || '—';
+            const c2 = document.createElement('div');
+            c2.className = 'cellSecondary';
+            const contactParts = [];
+            if (phone && email) contactParts.push(email);
+            if (whatsapp && whatsapp !== phone) contactParts.push('WA: ' + whatsapp);
+            c2.textContent = contactParts.join(' · ') || (email ? '' : '—');
+            tdContact.appendChild(c1);
+            if (c2.textContent) tdContact.appendChild(c2);
+            tr.appendChild(tdContact);
+
+            // 3. Location
+            const tdLoc = document.createElement('td');
+            const l1 = document.createElement('div');
+            l1.className = 'cellPrimary';
+            l1.style.fontWeight = '600';
+            l1.textContent = [place, postOffice].filter(Boolean).join(', ') || '—';
+            const l2 = document.createElement('div');
+            l2.className = 'cellSecondary';
+            l2.textContent = [[district, state].filter(Boolean).join(', '), pin].filter(Boolean).join(' · ');
+            tdLoc.appendChild(l1);
+            if (l2.textContent) tdLoc.appendChild(l2);
+            tr.appendChild(tdLoc);
+
+            // 4. Institution
+            const tdInst = document.createElement('td');
+            const i1 = document.createElement('div');
+            i1.className = 'cellPrimary';
+            i1.style.fontWeight = '600';
+            i1.textContent = inst || '—';
+            if (dept) {
+              const bd = document.createElement('div');
+              bd.className = 'cellBadges';
+              const pill = document.createElement('span');
+              pill.className = 'statusPill dept';
+              pill.textContent = dept;
+              bd.appendChild(pill);
+              tdInst.appendChild(i1);
+              tdInst.appendChild(bd);
+            } else {
+              tdInst.appendChild(i1);
+            }
+            tr.appendChild(tdInst);
+
+            // 5. Liqa' & Hospitality
+            const tdLiqa = document.createElement('td');
+            const bWrap = document.createElement('div');
+            bWrap.className = 'cellBadges';
+            if (att === 'YES' || att === 'NO') {
+              const ap = document.createElement('span');
+              ap.className = 'statusPill ' + (att === 'YES' ? 'yes' : 'no');
+              ap.textContent = att === 'YES' ? 'Attending' : 'Not Coming';
+              bWrap.appendChild(ap);
+            }
+            if (food && att !== 'NO') {
+              const fp = document.createElement('span');
+              fp.className = 'statusPill ' + (food === 'VEG' ? 'veg' : 'nonveg');
+              fp.textContent = food;
+              bWrap.appendChild(fp);
+            }
+            tdLiqa.appendChild(bWrap);
+            if (att !== 'NO' && fam === 'YES') {
+              const fLine = document.createElement('div');
+              fLine.className = 'cellSecondary';
+              fLine.textContent = 'Family: ' + famTot + ' (M' + (famM || 0) + '/F' + (famF || 0) + ' · A' + (famA || 0) + '/C' + (famC || 0) + ')';
+              tdLiqa.appendChild(fLine);
+            } else if (att !== 'NO' && fam === 'NO') {
+              const fLine = document.createElement('div');
+              fLine.className = 'cellSecondary';
+              fLine.textContent = 'Individual';
+              tdLiqa.appendChild(fLine);
+            }
+            tr.appendChild(tdLiqa);
+
+            // 6. Schedule
+            const tdSch = document.createElement('td');
+            if (att === 'NO') {
+              const ns = document.createElement('div');
+              ns.className = 'cellSecondary';
+              ns.textContent = '—';
+              tdSch.appendChild(ns);
+            } else {
+              const sArr = document.createElement('div');
+              sArr.className = 'cellSecondary';
+              sArr.textContent = arrDate ? ('In: ' + arrDate + (arrTime ? ' ' + arrTime : '')) : '—';
+              const sDep = document.createElement('div');
+              sDep.className = 'cellSecondary';
+              sDep.textContent = depDate ? ('Out: ' + depDate + (depTime ? ' ' + depTime : '')) : '';
+              tdSch.appendChild(sArr);
+              if (sDep.textContent) tdSch.appendChild(sDep);
+            }
+            tr.appendChild(tdSch);
+          }
 
           const tdAct = document.createElement('td');
           const actWrap = document.createElement('div');
@@ -661,7 +1067,7 @@
           viewBtn.type = 'button';
           viewBtn.className = 'btn btnSm';
           viewBtn.textContent = 'View';
-          viewBtn.addEventListener('click', function () { openRowDetailModal(r); });
+          viewBtn.addEventListener('click', function () { openRowDetailModal(r, filtered, rIdx); });
 
           const delBtn = document.createElement('button');
           delBtn.type = 'button';
@@ -683,24 +1089,34 @@
           const titleDiv = document.createElement('div');
           const titleEl = document.createElement('div');
           titleEl.className = 'subCardTitle';
-          const firstVal = tableCols[0] ? getRowValue(r, tableCols[0].id) : '';
-          const secondVal = tableCols[1] ? getRowValue(r, tableCols[1].id) : '';
-          titleEl.textContent = [firstVal, secondVal].filter(Boolean).join(' · ') || 'Registration';
+          titleEl.textContent = fullName || place || 'Registration';
           const timeEl = document.createElement('div');
           timeEl.className = 'subCardTime';
-          timeEl.textContent = new Date(r.created_at).toLocaleString();
+          timeEl.textContent = [desig, inst].filter(Boolean).join(' · ') || new Date(r.created_at).toLocaleString();
           titleDiv.appendChild(titleEl);
           titleDiv.appendChild(timeEl);
           cHead.appendChild(titleDiv);
 
+          if (att === 'YES' || att === 'NO') {
+            const mBadge = document.createElement('span');
+            mBadge.className = 'statusPill ' + (att === 'YES' ? 'yes' : 'no');
+            mBadge.textContent = att === 'YES' ? 'Attending' : 'Not Coming';
+            cHead.appendChild(mBadge);
+          }
+
           const cMeta = document.createElement('div');
           cMeta.className = 'subCardMeta';
-          tableCols.slice(2, 6).forEach(function (c) {
+          [
+            ['Contact', [phone, email].filter(Boolean).join(' · ') || '—'],
+            ['Location', [[place, postOffice].filter(Boolean).join(', '), [district, state].filter(Boolean).join(', '), pin].filter(Boolean).join(' · ') || '—'],
+            ['Department', dept || '—'],
+            ['Hospitality', att === 'NO' ? 'Not Attending' : [food, fam === 'YES' ? ('Family: ' + famTot) : 'Individual'].filter(Boolean).join(' · ') || '—']
+          ].forEach(function (pair) {
             const item = document.createElement('div');
             const st = document.createElement('strong');
-            st.textContent = c.label;
+            st.textContent = pair[0];
             const sp = document.createElement('span');
-            sp.textContent = getRowValue(r, c.id) || '—';
+            sp.textContent = pair[1];
             item.appendChild(st);
             item.appendChild(sp);
             cMeta.appendChild(item);
@@ -712,7 +1128,7 @@
           mView.type = 'button';
           mView.className = 'btn btnSm';
           mView.textContent = 'View Full Details';
-          mView.addEventListener('click', function () { openRowDetailModal(r); });
+          mView.addEventListener('click', function () { openRowDetailModal(r, filtered, rIdx); });
 
           const mDel = document.createElement('button');
           mDel.type = 'button';
@@ -1969,6 +2385,11 @@
       tabBuilderBtn.addEventListener('click', function () { switchTab('builder'); });
       searchInput.addEventListener('input', renderRegistrations);
       filterSelect.addEventListener('change', renderRegistrations);
+      sortSelect.addEventListener('change', renderRegistrations);
+      tableModeBtn.addEventListener('click', function () {
+        tableViewMode = tableViewMode === 'summary' ? 'full' : 'summary';
+        renderRegistrations();
+      });
       refreshBtn.addEventListener('click', loadAllData);
       copyEmailsBtn.addEventListener('click', openCollectedEmailsModal);
       csvBtn.addEventListener('click', exportCsv);
