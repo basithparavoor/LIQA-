@@ -2,7 +2,7 @@
   const LEGACY_FIELDS = new Set([
     'full_name', 'email', 'phone', 'whatsapp',
     'place', 'post_office', 'district', 'state', 'pin',
-    'department', 'institution', 'designation', 'tgi_id',
+    'department', 'institution', 'moral_unit', 'moral_division', 'designation', 'tgi_id',
     'attending_liqa', 'food_preference', 'with_family',
     'family_total', 'male_members', 'female_members', 'adult_members', 'child_members',
     'arrival_date', 'arrival_time', 'departure_date', 'departure_time'
@@ -228,6 +228,21 @@
     ]
   };
 
+  const MORAL_DIVISIONS = [
+    'ISLAMPUR',
+    'JHARKHAND',
+    'KALIACHAK',
+    'KATIHAR',
+    'MURSHIDABAD',
+    'SAMSI',
+    'RAIGANJ',
+    'BAISI',
+    'DALKOLA'
+  ];
+
+  const MORAL_TMA_DESIGNATIONS = ['HOD', 'ASSISTANT HOD', 'OFFICE SECRETARY'];
+  const MORAL_DIVISION_DESIGNATIONS = ['HEAD'];
+
   const DEFAULT_FORM_CONFIG = {
     version: 3,
     branding: {
@@ -413,7 +428,41 @@
             options: [],
             condition: {
               mode: 'all',
-              rules: [{ fieldId: 'department', operator: 'not_equals', value: 'DIRECTORATE' }]
+              rules: [
+                { fieldId: 'department', operator: 'not_equals', value: 'DIRECTORATE' },
+                { fieldId: 'department', operator: 'not_equals', value: 'MORAL ACADEMY' }
+              ]
+            }
+          },
+          {
+            id: 'moral_unit',
+            type: 'radio',
+            label: 'TMA Office / Division',
+            placeholder: '',
+            hint: '',
+            required: true,
+            width: 'full',
+            options: ['TMA OFFICE', 'DIVISION'],
+            condition: {
+              mode: 'all',
+              rules: [{ fieldId: 'department', operator: 'equals', value: 'MORAL ACADEMY' }]
+            }
+          },
+          {
+            id: 'moral_division',
+            type: 'select',
+            label: 'Division',
+            placeholder: 'Select division',
+            hint: '',
+            required: true,
+            width: 'half',
+            options: MORAL_DIVISIONS.slice(),
+            condition: {
+              mode: 'all',
+              rules: [
+                { fieldId: 'department', operator: 'equals', value: 'MORAL ACADEMY' },
+                { fieldId: 'moral_unit', operator: 'equals', value: 'DIVISION' }
+              ]
             }
           },
           {
@@ -426,7 +475,13 @@
             width: 'half',
             parentFieldId: 'department',
             options: [],
-            condition: null
+            condition: {
+              mode: 'any',
+              rules: [
+                { fieldId: 'department', operator: 'not_equals', value: 'MORAL ACADEMY' },
+                { fieldId: 'moral_unit', operator: 'is_not_empty', value: '' }
+              ]
+            }
           },
           {
             id: 'tgi_id',
@@ -756,8 +811,14 @@
     return Date.now() >= ms;
   }
 
-  function getDependentOptions(field, parentValue) {
+  function getDependentOptions(field, parentValue, allValues) {
     if (!field) return [];
+    if (!field.optionsMap && field.id === 'designation' && String(parentValue || '').toUpperCase() === 'MORAL ACADEMY') {
+      const unit = allValues && allValues['moral_unit'] ? String(allValues['moral_unit']).toUpperCase() : '';
+      if (unit === 'TMA OFFICE') return MORAL_TMA_DESIGNATIONS.slice();
+      if (unit === 'DIVISION') return MORAL_DIVISION_DESIGNATIONS.slice();
+      return [];
+    }
     let map = field.optionsMap || null;
     if (!map) {
       if (field.parentFieldId === 'state') map = INDIA_DISTRICTS_BY_STATE;
@@ -951,6 +1012,9 @@
     INDIA_DISTRICTS_BY_STATE: INDIA_DISTRICTS_BY_STATE,
     INSTITUTIONS_BY_DEPARTMENT: INSTITUTIONS_BY_DEPARTMENT,
     DESIGNATIONS_BY_DEPARTMENT: DESIGNATIONS_BY_DEPARTMENT,
+    MORAL_DIVISIONS: MORAL_DIVISIONS,
+    MORAL_TMA_DESIGNATIONS: MORAL_TMA_DESIGNATIONS,
+    MORAL_DIVISION_DESIGNATIONS: MORAL_DIVISION_DESIGNATIONS,
     LEGACY_FIELDS: LEGACY_FIELDS,
     NUMBER_LEGACY_FIELDS: NUMBER_LEGACY_FIELDS,
     clone: clone,

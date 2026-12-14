@@ -335,10 +335,11 @@
           function refreshDependentOptions() {
             const pId = field.parentFieldId || '';
             const pVal = pId ? (values[pId] || '') : '';
-            if (pVal === lastParentVal) return;
-            lastParentVal = pVal;
+            const cacheKey = pVal + (id === 'designation' ? ('|' + (values['moral_unit'] || '')) : '');
+            if (cacheKey === lastParentVal) return;
+            lastParentVal = cacheKey;
 
-            const opts = TF.getDependentOptions(field, pVal);
+            const opts = TF.getDependentOptions(field, pVal, values);
             values[id] = '';
 
             if (pVal && opts.length === 0) {

@@ -1000,6 +1000,8 @@
           const pin = getRowValue(r, 'pin');
           const dept = getRowValue(r, 'department');
           const inst = getRowValue(r, 'institution');
+          const moralUnit = getRowValue(r, 'moral_unit');
+          const moralDiv = getRowValue(r, 'moral_division');
           const desig = getRowValue(r, 'designation');
           const tgiId = getRowValue(r, 'tgi_id');
           const att = getRowValue(r, 'attending_liqa').toUpperCase();
@@ -1072,7 +1074,7 @@
             const i1 = document.createElement('div');
             i1.className = 'cellPrimary';
             i1.style.fontWeight = '600';
-            i1.textContent = inst || '—';
+            i1.textContent = inst || [moralUnit, moralDiv].filter(Boolean).join(' · ') || '—';
             tdInst.appendChild(i1);
             if (tgiId) {
               const tLine = document.createElement('div');
@@ -2285,7 +2287,7 @@
                 wrap.appendChild(note);
               } else if (f.type === 'dependent_select') {
                 const pVal = f.parentFieldId ? (previewValues[f.parentFieldId] || '') : '';
-                const opts = TF.getDependentOptions(f, pVal);
+                const opts = TF.getDependentOptions(f, pVal, previewValues);
                 if (pVal && opts.length === 0) {
                   const ti = document.createElement('input');
                   ti.type = 'text';
@@ -2335,6 +2337,8 @@
                   if (f.id === 'state') previewValues['district'] = '';
                   if (f.id === 'department') {
                     previewValues['institution'] = '';
+                    previewValues['moral_unit'] = '';
+                    previewValues['moral_division'] = '';
                     previewValues['designation'] = '';
                   }
                   renderPreview();
@@ -2365,6 +2369,10 @@
                       previewValues[f.id] = arr;
                     } else {
                       previewValues[f.id] = opt;
+                      if (f.id === 'moral_unit') {
+                        previewValues['moral_division'] = '';
+                        previewValues['designation'] = '';
+                      }
                     }
                     renderPreview();
                   });
