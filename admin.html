@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Thaiba | Admin Studio</title>
   <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="custom-pickers.css" />
 </head>
 <body>
   <main id="configError" class="adminShell hidden">
@@ -179,7 +180,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="supabase-config.js"></script>
   <script src="form-schema.js"></script>
-  <script src="premium-pickers.js"></script>
+  <script src="custom-pickers.js"></script>
   <script>
     (function () {
       const TF = window.ThaibaForm;
@@ -294,7 +295,7 @@
       }
 
       function closeModal() {
-        if (window.PremiumPickers) window.PremiumPickers.closeAll();
+        if (window.festosClosePickers) window.festosClosePickers();
         modalBackdrop.classList.add('hidden');
         modalBody.innerHTML = '';
       }
@@ -370,7 +371,7 @@
           });
         }
         filterSelect.value = Array.from(filterSelect.options).some(function (o) { return o.value === prev; }) ? prev : '';
-        if (window.PremiumPickers) window.PremiumPickers.enhanceSelect(filterSelect);
+        if (window.festosEnhanceSingleSelect) window.festosEnhanceSingleSelect(filterSelect);
       }
 
       function getFilteredRows() {
@@ -905,7 +906,7 @@
       }
 
       function renderBuilder() {
-        if (window.PremiumPickers) window.PremiumPickers.closeAll();
+        if (window.festosClosePickers) window.festosClosePickers();
         bindBrandingInputs();
         sectionsBuilder.innerHTML = '';
 
@@ -1315,8 +1316,8 @@
           sectionsBuilder.appendChild(secCard);
         });
 
-        if (window.PremiumPickers) {
-          window.PremiumPickers.enhanceContainer(sectionsBuilder);
+        if (window.festosEnhanceSelects) {
+          window.festosEnhanceSelects(sectionsBuilder);
         }
       }
 
@@ -1448,8 +1449,8 @@
             previewSectionsEl.appendChild(secEl);
           });
 
-          if (window.PremiumPickers) {
-            window.PremiumPickers.enhanceContainer(previewSectionsEl);
+          if (window.festosEnhanceSelects) {
+            window.festosEnhanceSelects(previewSectionsEl);
           }
         }
 

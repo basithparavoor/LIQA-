@@ -6,7 +6,8 @@ A responsive registration form and private admin studio using static HTML/CSS/JS
 - `index.html` — Dynamic public registration form with option-based conditional branching
 - `admin.html` — Admin Studio (Registrations viewer, CSV export, row details/delete, and full Form Customizer)
 - `form-schema.js` — Shared default form schema and conditional visibility engine
-- `premium-pickers.js` — Custom searchable Dropdown, Calendar Date Picker, and 12-hour Time Picker
+- `custom-pickers.js` — Emerald Pill custom Date Picker, Radial Clock Time Picker, and Floating Portal Select Dropdown
+- `custom-pickers.css` — Emerald Pill & `dark-hall-mode` styles for custom pickers
 - `styles.css` — Responsive all-device stylesheet (desktop, tablet, mobile)
 - `supabase-config.js` — Supabase project URL and publishable key
 - `schema.sql` — Postgres tables (`registrations`, `form_configs`), grants, and RLS policies
