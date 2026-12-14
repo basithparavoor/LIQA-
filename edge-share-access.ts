@@ -8,7 +8,17 @@ const corsHeaders = {
   'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS'
 };
 
-const ALLOWED_SHARED_ROLES = new Set(['editor', 'viewer']);
+const ALLOWED_SHARED_ROLES = new Set(['editor', 'viewer', 'reception']);
+
+function parseOptionalIsoDate(raw: unknown): { iso: string | null; error?: string } {
+  const s = String(raw || '').trim();
+  if (!s) return { iso: null };
+  const d = new Date(s);
+  if (Number.isNaN(d.getTime())) {
+    return { iso: null, error: 'Invalid date/time value provided.' };
+  }
+  return { iso: d.toISOString() };
+}
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -60,6 +70,8 @@ Deno.serve(async (req: Request) => {
           email: u.email,
           name: u.user_metadata?.name || '',
           role: u.app_metadata?.role,
+          active_from: u.app_metadata?.active_from || null,
+          active_until: u.app_metadata?.active_until || null,
           created_at: u.created_at,
           last_sign_in_at: u.last_sign_in_at
         }));
@@ -82,7 +94,24 @@ Deno.serve(async (req: Request) => {
         return jsonResponse({ error: 'Password must be at least 6 characters.' }, 400);
       }
       if (!ALLOWED_SHARED_ROLES.has(role)) {
-        return jsonResponse({ error: 'Only editor or viewer roles can be assigned. Admins cannot be added.' }, 400);
+        return jsonResponse({ error: 'Only editor, viewer, or reception roles can be assigned. Admins cannot be added.' }, 400);
+      }
+
+      const activeFromParsed = parseOptionalIsoDate(payload.activeFrom);
+      if (activeFromParsed.error) return jsonResponse({ error: 'Invalid activation start date/time.' }, 400);
+      const activeUntilParsed = parseOptionalIsoDate(payload.activeUntil);
+      if (activeUntilParsed.error) return jsonResponse({ error: 'Invalid activation end date/time.' }, 400);
+      if (
+        activeFromParsed.iso && activeUntilParsed.iso
+        && new Date(activeUntilParsed.iso).getTime() <= new Date(activeFromParsed.iso).getTime()
+      ) {
+        return jsonResponse({ error: 'Activation end time must be after activation start time.' }, 400);
+      }
+
+      const appMeta: Record<string, unknown> = { role };
+      if (role === 'reception') {
+        if (activeFromParsed.iso) appMeta.active_from = activeFromParsed.iso;
+        if (activeUntilParsed.iso) appMeta.active_until = activeUntilParsed.iso;
       }
 
       const { data, error } = await adminClient.auth.admin.createUser({
@@ -90,7 +119,7 @@ Deno.serve(async (req: Request) => {
         password,
         email_confirm: true,
         user_metadata: name ? { name } : undefined,
-        app_metadata: { role }
+        app_metadata: appMeta
       });
 
       if (error) return jsonResponse({ error: error.message }, 400);
@@ -100,6 +129,8 @@ Deno.serve(async (req: Request) => {
           email: data.user.email,
           name,
           role: data.user.app_metadata?.role,
+          active_from: data.user.app_metadata?.active_from || null,
+          active_until: data.user.app_metadata?.active_until || null,
           created_at: data.user.created_at
         }
       }, 201);
@@ -107,11 +138,7 @@ Deno.serve(async (req: Request) => {
 
     if (req.method === 'PATCH') {
       const userId = String(payload.userId || '').trim();
-      const role = String(payload.role || '').trim().toLowerCase();
       if (!userId) return jsonResponse({ error: 'userId is required.' }, 400);
-      if (!ALLOWED_SHARED_ROLES.has(role)) {
-        return jsonResponse({ error: 'Only editor or viewer roles can be assigned.' }, 400);
-      }
 
       const { data: targetData, error: targetErr } = await adminClient.auth.admin.getUserById(userId);
       if (targetErr || !targetData?.user) return jsonResponse({ error: 'User not found.' }, 404);
@@ -119,9 +146,41 @@ Deno.serve(async (req: Request) => {
         return jsonResponse({ error: 'Admin accounts cannot be modified here.' }, 403);
       }
 
-      const updateAttrs: Record<string, unknown> = {
-        app_metadata: { ...(targetData.user.app_metadata || {}), role }
+      const nextRole = String(payload.role || targetData.user.app_metadata?.role || '').trim().toLowerCase();
+      if (!ALLOWED_SHARED_ROLES.has(nextRole)) {
+        return jsonResponse({ error: 'Only editor, viewer, or reception roles can be assigned.' }, 400);
+      }
+
+      const nextAppMeta: Record<string, unknown> = {
+        ...(targetData.user.app_metadata || {}),
+        role: nextRole
       };
+
+      if (nextRole !== 'reception') {
+        delete nextAppMeta.active_from;
+        delete nextAppMeta.active_until;
+      } else {
+        if (Object.prototype.hasOwnProperty.call(payload, 'activeFrom')) {
+          const p = parseOptionalIsoDate(payload.activeFrom);
+          if (p.error) return jsonResponse({ error: 'Invalid activation start date/time.' }, 400);
+          if (p.iso) nextAppMeta.active_from = p.iso;
+          else delete nextAppMeta.active_from;
+        }
+        if (Object.prototype.hasOwnProperty.call(payload, 'activeUntil')) {
+          const p = parseOptionalIsoDate(payload.activeUntil);
+          if (p.error) return jsonResponse({ error: 'Invalid activation end date/time.' }, 400);
+          if (p.iso) nextAppMeta.active_until = p.iso;
+          else delete nextAppMeta.active_until;
+        }
+        if (
+          nextAppMeta.active_from && nextAppMeta.active_until
+          && new Date(String(nextAppMeta.active_until)).getTime() <= new Date(String(nextAppMeta.active_from)).getTime()
+        ) {
+          return jsonResponse({ error: 'Activation end time must be after activation start time.' }, 400);
+        }
+      }
+
+      const updateAttrs: Record<string, unknown> = { app_metadata: nextAppMeta };
       if (payload.password && String(payload.password).length >= 6) {
         updateAttrs.password = String(payload.password);
       }
@@ -134,6 +193,8 @@ Deno.serve(async (req: Request) => {
           email: updated.user.email,
           name: updated.user.user_metadata?.name || '',
           role: updated.user.app_metadata?.role,
+          active_from: updated.user.app_metadata?.active_from || null,
+          active_until: updated.user.app_metadata?.active_until || null,
           created_at: updated.user.created_at
         }
       });

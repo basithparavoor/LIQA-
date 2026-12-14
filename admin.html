@@ -69,6 +69,16 @@
 
     <!-- TAB 1: REGISTRATIONS -->
     <section id="regPanel">
+      <div id="receptionBanner" class="receptionBanner hidden">
+        <div>
+          <strong style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 16px; color: var(--green-deep);">Campus Reception Check-In Desk</strong>
+          <div id="receptionBannerSub" class="cellSecondary" style="margin-top: 2px;">Scan a guest QR code or search by Ref Code / Name / Phone to check them in.</div>
+        </div>
+        <div class="actions">
+          <button id="receptionScanHeroBtn" class="btn btnPrimary" type="button">Scan QR Check-In</button>
+        </div>
+      </div>
+
       <div class="statsGrid">
         <div class="statCard">
           <div class="statLabel">Total Submissions</div>
@@ -282,7 +292,7 @@
       <div class="accessGrid">
         <form id="shareAccessForm" class="builderCard">
           <h2>Share Portal Access</h2>
-          <p class="sub" style="margin: -6px 0 16px;">Grant access to team members as <strong>Editor</strong> or <strong>Viewer</strong>. New Admin accounts cannot be added here.</p>
+          <p class="sub" style="margin: -6px 0 16px;">Grant access to team members as <strong>Editor</strong>, <strong>Viewer</strong>, or <strong>Reception</strong> (QR Check-In). New Admin accounts cannot be added here.</p>
 
           <label class="field">
             <span class="fieldLabel">Name (optional)</span>
@@ -301,8 +311,32 @@
             <select id="saRole" required>
               <option value="viewer">Viewer (View &amp; export registrations only)</option>
               <option value="editor">Editor (View registrations + customize form)</option>
+              <option value="reception">Reception (QR Scan &amp; Campus Check-In only)</option>
             </select>
           </label>
+
+          <div id="saReceptionScheduleWrap" class="receptionScheduleBox hidden">
+            <div class="fieldLabel" style="margin-bottom: 8px; color: var(--green-deep);">Reception Activation Schedule</div>
+            <div class="receptionScheduleGrid">
+              <label class="field">
+                <span class="fieldLabel">Active From Date<b> *</b></span>
+                <input id="saActiveDate" type="date" placeholder="Select date" />
+              </label>
+              <label class="field">
+                <span class="fieldLabel">Active From Time<b> *</b></span>
+                <input id="saActiveTime" type="time" placeholder="Select time" />
+              </label>
+              <label class="field">
+                <span class="fieldLabel">Active Until Date (optional)</span>
+                <input id="saUntilDate" type="date" placeholder="Optional end date" />
+              </label>
+              <label class="field">
+                <span class="fieldLabel">Active Until Time (optional)</span>
+                <input id="saUntilTime" type="time" placeholder="Optional end time" />
+              </label>
+            </div>
+            <div class="pinStatusHint" style="margin-top: 6px;">Reception user can sign in and scan QR codes starting at the chosen date &amp; time.</div>
+          </div>
 
           <button id="saSubmitBtn" class="submit" type="submit" style="margin-top: 8px;">GRANT ACCESS</button>
         </form>
@@ -390,6 +424,14 @@
       const saEmail = document.getElementById('saEmail');
       const saPassword = document.getElementById('saPassword');
       const saRole = document.getElementById('saRole');
+      const saReceptionScheduleWrap = document.getElementById('saReceptionScheduleWrap');
+      const saActiveDate = document.getElementById('saActiveDate');
+      const saActiveTime = document.getElementById('saActiveTime');
+      const saUntilDate = document.getElementById('saUntilDate');
+      const saUntilTime = document.getElementById('saUntilTime');
+      const receptionBanner = document.getElementById('receptionBanner');
+      const receptionBannerSub = document.getElementById('receptionBannerSub');
+      const receptionScanHeroBtn = document.getElementById('receptionScanHeroBtn');
       const saSubmitBtn = document.getElementById('saSubmitBtn');
       const saRefreshBtn = document.getElementById('saRefreshBtn');
       const sharedUsersList = document.getElementById('sharedUsersList');
@@ -525,6 +567,10 @@
 
       function canEditPortal() {
         return currentRole === 'admin' || currentRole === 'editor';
+      }
+
+      function canCheckInPortal() {
+        return currentRole === 'admin' || currentRole === 'editor' || currentRole === 'reception';
       }
 
       function isPrimaryAdmin() {
@@ -827,7 +873,7 @@
         });
         acts.appendChild(prBtn);
 
-        if (canEditPortal()) {
+        if (canCheckInPortal()) {
           const ciBtn = document.createElement('button');
           ciBtn.type = 'button';
           ciBtn.className = 'btn btnSm' + (row.checked_in ? '' : ' btnPrimary');
@@ -838,7 +884,9 @@
             });
           });
           acts.appendChild(ciBtn);
+        }
 
+        if (canEditPortal()) {
           const linkBtn = document.createElement('button');
           linkBtn.type = 'button';
           linkBtn.className = 'btn btnSm';
@@ -1005,7 +1053,7 @@
         const count = selectedIds.size;
         bulkBar.classList.toggle('hidden', count === 0);
         bulkBarCount.textContent = count + ' registration(s) selected';
-        bulkCheckInBtn.classList.toggle('hidden', !canEditPortal());
+        bulkCheckInBtn.classList.toggle('hidden', !canCheckInPortal());
         bulkEditBtn.classList.toggle('hidden', !canEditPortal());
         bulkAllowEditBtn.classList.toggle('hidden', !canEditPortal());
         bulkRevokeEditBtn.classList.toggle('hidden', !canEditPortal());
@@ -1013,24 +1061,15 @@
       }
 
       async function toggleCheckIn(targetRows, checkInState) {
-        if (!canEditPortal() || !targetRows || !targetRows.length) return [];
+        if (!canCheckInPortal() || !targetRows || !targetRows.length) return [];
         setBanner(dashMsg, '');
-        const nowIso = new Date().toISOString();
-        const actor = currentUserEmail || currentRole || 'admin';
         const updated = [];
         try {
           for (const r of targetRows) {
-            const payload = {
-              checked_in: Boolean(checkInState),
-              checked_in_at: checkInState ? nowIso : null,
-              checked_in_by: checkInState ? actor : null
-            };
-            const res = await client
-              .from('registrations')
-              .update(payload)
-              .eq('id', r.id)
-              .select('*')
-              .single();
+            const res = await client.rpc('check_in_registration', {
+              p_id: r.id,
+              p_checked_in: Boolean(checkInState)
+            });
             if (res.error) throw new Error(res.error.message);
             const idx = rows.findIndex(function (x) { return x.id === r.id; });
             if (idx >= 0 && res.data) {
@@ -1080,7 +1119,7 @@
       }
 
       function openQrCheckInModal() {
-        if (!canEditPortal()) return;
+        if (!canCheckInPortal()) return;
         const wrap = document.createElement('div');
         wrap.className = 'qrScannerBox';
 
@@ -1521,11 +1560,12 @@
         }
       }
 
-      function printRegistrationSlips(rowsToPrint) {
+      async function printRegistrationSlips(rowsToPrint) {
         if (!rowsToPrint || !rowsToPrint.length) return;
+        const logoUrl = await TF.preloadLogoDataUrl('thaiba-logo.png');
         adminPrintArea.innerHTML = rowsToPrint.map(function (r, idx) {
           return TF.buildA4SlipHtml(r, liveConfig, {
-            logoSrc: 'thaiba-logo.png',
+            logoSrc: logoUrl,
             isDraft: Boolean(r && r.session_id && !r.id),
             pageBreakAfter: idx < rowsToPrint.length - 1
           });
@@ -1537,8 +1577,7 @@
           window.removeEventListener('afterprint', cleanup);
         }
         window.addEventListener('afterprint', cleanup);
-        window.print();
-        setTimeout(cleanup, 1200);
+        await TF.waitForPrintImagesAndPrint(adminPrintArea, cleanup);
       }
 
       function buildDynamicFieldControl(f, stateMap, onAfterChange) {
@@ -2598,14 +2637,16 @@
           printBtn.addEventListener('click', function () { printRegistrationSlips([r]); });
           actWrap.appendChild(printBtn);
 
-          if (canEditPortal()) {
+          if (canCheckInPortal()) {
             const ciBtn = document.createElement('button');
             ciBtn.type = 'button';
             ciBtn.className = 'btn btnSm' + (r.checked_in ? '' : ' btnPrimary');
             ciBtn.textContent = r.checked_in ? '\u2713 Checked In' : 'Check In';
             ciBtn.addEventListener('click', function () { toggleCheckIn([r], !r.checked_in); });
             actWrap.appendChild(ciBtn);
+          }
 
+          if (canEditPortal()) {
             const editBtn = document.createElement('button');
             editBtn.type = 'button';
             editBtn.className = 'btn btnSm';
@@ -2695,14 +2736,16 @@
           mPrint.addEventListener('click', function () { printRegistrationSlips([r]); });
           cAct.appendChild(mPrint);
 
-          if (canEditPortal()) {
+          if (canCheckInPortal()) {
             const mCi = document.createElement('button');
             mCi.type = 'button';
             mCi.className = 'btn btnSm' + (r.checked_in ? '' : ' btnPrimary');
             mCi.textContent = r.checked_in ? '\u2713 Checked In' : 'Check In';
             mCi.addEventListener('click', function () { toggleCheckIn([r], !r.checked_in); });
             cAct.appendChild(mCi);
+          }
 
+          if (canEditPortal()) {
             const mEdit = document.createElement('button');
             mEdit.type = 'button';
             mEdit.className = 'btn btnSm';
@@ -3221,12 +3264,12 @@
           });
 
         liveUiTicker = setInterval(function () {
-          if (dashView.classList.contains('hidden')) return;
+          if (dashView.classList.contains('hidden') || currentRole === 'reception') return;
           renderLiveDrafts();
         }, 10000);
 
         liveFallbackPoll = setInterval(function () {
-          if (dashView.classList.contains('hidden') || document.visibilityState === 'hidden') return;
+          if (dashView.classList.contains('hidden') || document.visibilityState === 'hidden' || currentRole === 'reception') return;
           refreshLiveDraftsOnly();
         }, 15000);
       }
@@ -3235,10 +3278,13 @@
         setBanner(dashMsg, '');
         refreshBtn.disabled = true;
 
+        const isReception = currentRole === 'reception';
         const [cfg, regRes, draftRes] = await Promise.all([
           TF.fetchLiveFormConfig(client),
           client.from('registrations').select('*').order('created_at', { ascending: false }),
-          client.from('live_form_drafts').select(LIVE_DRAFT_SELECT).order('last_active_at', { ascending: false })
+          isReception
+            ? Promise.resolve({ data: [], error: null })
+            : client.from('live_form_drafts').select(LIVE_DRAFT_SELECT).order('last_active_at', { ascending: false })
         ]);
 
         refreshBtn.disabled = false;
@@ -4504,10 +4550,164 @@
         return data;
       }
 
+      function getReceptionStatus(u) {
+        const now = Date.now();
+        const fromMs = u && u.active_from ? new Date(u.active_from).getTime() : null;
+        const untilMs = u && u.active_until ? new Date(u.active_until).getTime() : null;
+        if (fromMs && Number.isFinite(fromMs) && now < fromMs) {
+          return { active: false, state: 'scheduled', label: 'Scheduled for ' + new Date(fromMs).toLocaleString() };
+        }
+        if (untilMs && Number.isFinite(untilMs) && now > untilMs) {
+          return { active: false, state: 'expired', label: 'Expired on ' + new Date(untilMs).toLocaleString() };
+        }
+        if (fromMs && Number.isFinite(fromMs)) {
+          return {
+            active: true,
+            state: 'active',
+            label: 'Active since ' + new Date(fromMs).toLocaleString()
+              + (untilMs && Number.isFinite(untilMs) ? (' until ' + new Date(untilMs).toLocaleString()) : '')
+          };
+        }
+        return { active: true, state: 'active', label: 'Active immediately' };
+      }
+
+      function fillDateTimeInputsFromIso(iso, dateInp, timeInp) {
+        if (!iso) {
+          dateInp.value = '';
+          timeInp.value = '';
+          return;
+        }
+        const d = new Date(iso);
+        if (!Number.isFinite(d.getTime())) {
+          dateInp.value = '';
+          timeInp.value = '';
+          return;
+        }
+        dateInp.value = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+        timeInp.value = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+      }
+
+      function buildIsoFromDateTimeInputs(dateStr, timeStr, defaultTime) {
+        const dv = String(dateStr || '').trim();
+        if (!dv) return '';
+        const tv = String(timeStr || '').trim() || defaultTime || '09:00';
+        const dt = new Date(dv + 'T' + tv);
+        return Number.isFinite(dt.getTime()) ? dt.toISOString() : '';
+      }
+
+      function syncShareRoleScheduleUi() {
+        const isRec = saRole.value === 'reception';
+        saReceptionScheduleWrap.classList.toggle('hidden', !isRec);
+        saActiveDate.required = isRec;
+        saActiveTime.required = isRec;
+        if (isRec && !saActiveDate.value) {
+          const now = new Date();
+          fillDateTimeInputsFromIso(now.toISOString(), saActiveDate, saActiveTime);
+        }
+      }
+
+      saRole.addEventListener('change', syncShareRoleScheduleUi);
+
+      function openReceptionScheduleModal(u) {
+        if (!isPrimaryAdmin()) return;
+        const form = document.createElement('form');
+        const msgBox = document.createElement('p');
+        msgBox.className = 'hidden';
+
+        const sub = document.createElement('p');
+        sub.className = 'sub';
+        sub.style.marginBottom = '14px';
+        sub.textContent = 'Set the activation Date & Time for Reception user ' + (u.name || u.email) + '.';
+
+        const grid = document.createElement('div');
+        grid.className = 'receptionScheduleGrid';
+        grid.style.marginBottom = '16px';
+
+        function makeField(labelText, type, val) {
+          const lbl = document.createElement('label');
+          lbl.className = 'field';
+          const sp = document.createElement('span');
+          sp.className = 'fieldLabel';
+          sp.textContent = labelText;
+          const inp = document.createElement('input');
+          inp.type = type;
+          inp.value = val || '';
+          lbl.appendChild(sp);
+          lbl.appendChild(inp);
+          return { lbl: lbl, inp: inp };
+        }
+
+        const fFromDate = makeField('Active From Date', 'date', '');
+        const fFromTime = makeField('Active From Time', 'time', '');
+        const fUntilDate = makeField('Active Until Date (optional)', 'date', '');
+        const fUntilTime = makeField('Active Until Time (optional)', 'time', '');
+        fillDateTimeInputsFromIso(u.active_from, fFromDate.inp, fFromTime.inp);
+        fillDateTimeInputsFromIso(u.active_until, fUntilDate.inp, fUntilTime.inp);
+
+        grid.appendChild(fFromDate.lbl);
+        grid.appendChild(fFromTime.lbl);
+        grid.appendChild(fUntilDate.lbl);
+        grid.appendChild(fUntilTime.lbl);
+
+        const foot = document.createElement('div');
+        foot.className = 'actions';
+        foot.style.justifyContent = 'flex-end';
+
+        const cancelBtn = document.createElement('button');
+        cancelBtn.type = 'button';
+        cancelBtn.className = 'btn';
+        cancelBtn.textContent = 'Cancel';
+        cancelBtn.addEventListener('click', closeModal);
+
+        const saveBtn = document.createElement('button');
+        saveBtn.type = 'submit';
+        saveBtn.className = 'btn btnPrimary';
+        saveBtn.textContent = 'Save Schedule';
+
+        foot.appendChild(cancelBtn);
+        foot.appendChild(saveBtn);
+
+        form.appendChild(msgBox);
+        form.appendChild(sub);
+        form.appendChild(grid);
+        form.appendChild(foot);
+
+        form.addEventListener('submit', async function (e) {
+          e.preventDefault();
+          setBanner(msgBox, '');
+          const activeFrom = buildIsoFromDateTimeInputs(fFromDate.inp.value, fFromTime.inp.value, '00:00');
+          const activeUntil = buildIsoFromDateTimeInputs(fUntilDate.inp.value, fUntilTime.inp.value, '23:59');
+          if (activeFrom && activeUntil && new Date(activeUntil).getTime() <= new Date(activeFrom).getTime()) {
+            setBanner(msgBox, 'Active Until must be after Active From.', 'error');
+            return;
+          }
+          saveBtn.disabled = true;
+          saveBtn.textContent = 'Saving\u2026';
+          try {
+            await callShareAccessApi('PATCH', {
+              userId: u.id,
+              role: 'reception',
+              activeFrom: activeFrom,
+              activeUntil: activeUntil
+            });
+            closeModal();
+            setBanner(accessMsg, 'Updated Reception schedule for ' + u.email + '.', 'success');
+            loadSharedUsers();
+          } catch (err) {
+            setBanner(msgBox, err.message, 'error');
+          } finally {
+            saveBtn.disabled = false;
+            saveBtn.textContent = 'Save Schedule';
+          }
+        });
+
+        openModal('Reception Activation Schedule', form);
+      }
+
       function renderSharedUsers(users) {
         sharedUsersList.innerHTML = '';
         if (!users || !users.length) {
-          sharedUsersList.innerHTML = '<p class="empty">No shared Editor or Viewer accounts yet.</p>';
+          sharedUsersList.innerHTML = '<p class="empty">No shared Editor, Viewer, or Reception accounts yet.</p>';
           return;
         }
 
@@ -4528,12 +4728,28 @@
 
           const sub = document.createElement('div');
           sub.className = 'accessUserSub';
-          sub.textContent = 'Added ' + new Date(u.created_at).toLocaleDateString()
-            + (u.last_sign_in_at ? (' · Last sign in ' + new Date(u.last_sign_in_at).toLocaleDateString()) : ' · Never signed in');
+          let subText = 'Added ' + new Date(u.created_at).toLocaleDateString()
+            + (u.last_sign_in_at ? (' \u00b7 Last sign in ' + new Date(u.last_sign_in_at).toLocaleDateString()) : ' \u00b7 Never signed in');
+          if (u.role === 'reception') {
+            const st = getReceptionStatus(u);
+            subText += ' \u00b7 ' + st.label;
+          }
+          sub.textContent = subText;
 
           meta.appendChild(nm);
           if (u.name) meta.appendChild(em);
           meta.appendChild(sub);
+
+          if (u.role === 'reception') {
+            const st = getReceptionStatus(u);
+            const pillRow = document.createElement('div');
+            pillRow.className = 'cellBadges';
+            const pill = document.createElement('span');
+            pill.className = 'statusPill ' + (st.active ? 'yes' : 'no');
+            pill.textContent = st.active ? 'Reception Active Now' : (st.state === 'expired' ? 'Expired' : 'Scheduled Activation');
+            pillRow.appendChild(pill);
+            meta.appendChild(pillRow);
+          }
 
           const ctrls = document.createElement('div');
           ctrls.className = 'accessUserControls';
@@ -4541,11 +4757,25 @@
           const roleWrap = document.createElement('div');
           roleWrap.className = 'accessRoleSelectWrap';
           const roleSel = document.createElement('select');
-          roleSel.innerHTML = '<option value="viewer">Viewer</option><option value="editor">Editor</option>';
-          roleSel.value = u.role === 'editor' ? 'editor' : 'viewer';
+          roleSel.innerHTML = '<option value="viewer">Viewer</option><option value="editor">Editor</option><option value="reception">Reception</option>';
+          roleSel.value = ['editor', 'reception'].includes(u.role) ? u.role : 'viewer';
           roleSel.addEventListener('change', async function () {
             setBanner(accessMsg, '');
             const nextRole = roleSel.value;
+            if (nextRole === 'reception') {
+              await callShareAccessApi('PATCH', {
+                userId: u.id,
+                role: 'reception',
+                activeFrom: u.active_from || new Date().toISOString()
+              }).then(function () {
+                setBanner(accessMsg, 'Updated ' + u.email + ' to Reception.', 'success');
+                loadSharedUsers();
+              }).catch(function (err) {
+                setBanner(accessMsg, err.message, 'error');
+                roleSel.value = u.role;
+              });
+              return;
+            }
             try {
               await callShareAccessApi('PATCH', { userId: u.id, role: nextRole });
               setBanner(accessMsg, 'Updated ' + u.email + ' to ' + nextRole + '.', 'success');
@@ -4556,6 +4786,18 @@
             }
           });
           roleWrap.appendChild(roleSel);
+          ctrls.appendChild(roleWrap);
+
+          if (u.role === 'reception') {
+            const schBtn = document.createElement('button');
+            schBtn.type = 'button';
+            schBtn.className = 'btn btnSm';
+            schBtn.textContent = 'Set Schedule';
+            schBtn.addEventListener('click', function () {
+              openReceptionScheduleModal(u);
+            });
+            ctrls.appendChild(schBtn);
+          }
 
           const revBtn = document.createElement('button');
           revBtn.type = 'button';
@@ -4573,7 +4815,6 @@
             }
           });
 
-          ctrls.appendChild(roleWrap);
           ctrls.appendChild(revBtn);
           row.appendChild(meta);
           row.appendChild(ctrls);
@@ -4606,9 +4847,24 @@
         setBanner(accessMsg, '');
 
         const selectedRole = saRole.value;
-        if (selectedRole !== 'editor' && selectedRole !== 'viewer') {
-          setBanner(accessMsg, 'Only Viewer or Editor roles are allowed.', 'error');
+        if (selectedRole !== 'editor' && selectedRole !== 'viewer' && selectedRole !== 'reception') {
+          setBanner(accessMsg, 'Only Viewer, Editor, or Reception roles are allowed.', 'error');
           return;
+        }
+
+        let activeFrom = '';
+        let activeUntil = '';
+        if (selectedRole === 'reception') {
+          activeFrom = buildIsoFromDateTimeInputs(saActiveDate.value, saActiveTime.value, '00:00');
+          if (!activeFrom) {
+            setBanner(accessMsg, 'Please choose an Active From date & time for the Reception account.', 'error');
+            return;
+          }
+          activeUntil = buildIsoFromDateTimeInputs(saUntilDate.value, saUntilTime.value, '23:59');
+          if (activeUntil && new Date(activeUntil).getTime() <= new Date(activeFrom).getTime()) {
+            setBanner(accessMsg, 'Active Until date/time must be after Active From.', 'error');
+            return;
+          }
         }
 
         saSubmitBtn.disabled = true;
@@ -4618,11 +4874,14 @@
             name: saName.value.trim(),
             email: saEmail.value.trim(),
             password: saPassword.value,
-            role: selectedRole
+            role: selectedRole,
+            activeFrom: activeFrom || undefined,
+            activeUntil: activeUntil || undefined
           });
           setBanner(accessMsg, 'Access granted to ' + saEmail.value.trim() + ' as ' + selectedRole + '.', 'success');
           shareAccessForm.reset();
           saRole.value = 'viewer';
+          syncShareRoleScheduleUi();
           loadSharedUsers();
         } catch (err) {
           setBanner(accessMsg, err.message, 'error');
@@ -4682,6 +4941,7 @@
       });
       refreshBtn.addEventListener('click', loadAllData);
       qrCheckInBtn.addEventListener('click', openQrCheckInModal);
+      receptionScanHeroBtn.addEventListener('click', openQrCheckInModal);
       copyEmailsBtn.addEventListener('click', openCollectedEmailsModal);
       csvBtn.addEventListener('click', function () { exportCsv(); });
       bulkCheckInBtn.addEventListener('click', function () {
@@ -4775,7 +5035,7 @@
         }
 
         const role = String((user.app_metadata && user.app_metadata.role) || '').toLowerCase();
-        if (role !== 'admin' && role !== 'editor' && role !== 'viewer') {
+        if (role !== 'admin' && role !== 'editor' && role !== 'viewer' && role !== 'reception') {
           stopRealtimeSubscriptions();
           currentUserEmail = '';
           loginView.classList.remove('hidden');
@@ -4785,12 +5045,40 @@
           return;
         }
 
+        if (role === 'reception') {
+          const recStatus = getReceptionStatus(user.app_metadata || {});
+          if (!recStatus.active) {
+            stopRealtimeSubscriptions();
+            currentUserEmail = '';
+            loginView.classList.remove('hidden');
+            dashView.classList.add('hidden');
+            setBanner(
+              loginMsg,
+              recStatus.state === 'scheduled'
+                ? ('This Reception account is scheduled to activate on ' + new Date(user.app_metadata.active_from).toLocaleString() + '.')
+                : ('This Reception account expired on ' + new Date(user.app_metadata.active_until).toLocaleString() + '.'),
+              'error'
+            );
+            client.auth.signOut();
+            return;
+          }
+        }
+
         currentRole = role;
         currentUserEmail = user.email || '';
         currentRoleBadge.textContent = role.charAt(0).toUpperCase() + role.slice(1);
         currentRoleBadge.className = 'roleBadge ' + role;
 
-        qrCheckInBtn.classList.toggle('hidden', !canEditPortal());
+        const isReception = role === 'reception';
+        receptionBanner.classList.toggle('hidden', !isReception);
+        if (isReception) {
+          const recSt = getReceptionStatus(user.app_metadata || {});
+          receptionBannerSub.textContent = 'Signed in as ' + (user.email || 'Reception') + ' \u00b7 ' + recSt.label;
+        }
+        liveMonitorCard.classList.toggle('hidden', isReception);
+        copyEmailsBtn.classList.toggle('hidden', isReception);
+        csvBtn.classList.toggle('hidden', isReception);
+        qrCheckInBtn.classList.toggle('hidden', !canCheckInPortal());
         tabBuilderBtn.classList.toggle('hidden', !canEditPortal());
         tabAccessBtn.classList.toggle('hidden', !isPrimaryAdmin());
         switchTab('reg');
@@ -4800,6 +5088,8 @@
         loadAllData();
         startRealtimeSubscriptions();
       }
+
+      TF.preloadLogoDataUrl('thaiba-logo.png');
 
       client.auth.getSession().then(function (res) {
         handleSession(res.data ? res.data.session : null);

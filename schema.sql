@@ -126,11 +126,18 @@ create policy "Public can submit registrations"
     )
   );
 
--- Admin, editor, and viewer roles can view records; only admin and editor can update/delete.
+-- Admin, editor, viewer, and active reception roles can view records; admin/editor can update/delete; reception checks in via RPC.
 drop policy if exists "Admins can view registrations" on public.registrations;
 create policy "Admins can view registrations"
   on public.registrations for select to authenticated
-  using ((auth.jwt() -> 'app_metadata' ->> 'role') in ('admin', 'editor', 'viewer'));
+  using (
+    (auth.jwt() -> 'app_metadata' ->> 'role') in ('admin', 'editor', 'viewer')
+    or (
+      (auth.jwt() -> 'app_metadata' ->> 'role') = 'reception'
+      and coalesce(nullif(auth.jwt() -> 'app_metadata' ->> 'active_from', '')::timestamptz, '-infinity'::timestamptz) <= now()
+      and coalesce(nullif(auth.jwt() -> 'app_metadata' ->> 'active_until', '')::timestamptz, 'infinity'::timestamptz) >= now()
+    )
+  );
 
 drop policy if exists "Admins can insert registrations" on public.registrations;
 create policy "Admins can insert registrations"
@@ -342,6 +349,59 @@ end;
 $$;
 
 grant execute on function public.check_registration_status(uuid, text, text, text) to anon, authenticated;
+
+-- Check-in RPC usable by Admin, Editor, and active Reception users (enforces scheduled active_from / active_until window)
+create or replace function public.check_in_registration(
+  p_id uuid,
+  p_checked_in boolean default true
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  caller_role text;
+  act_from timestamptz;
+  act_until timestamptz;
+  caller_email text;
+  updated_row public.registrations%rowtype;
+begin
+  caller_role := coalesce(auth.jwt() -> 'app_metadata' ->> 'role', '');
+  caller_email := coalesce(nullif(auth.jwt() ->> 'email', ''), caller_role);
+
+  if caller_role not in ('admin', 'editor', 'reception') then
+    raise exception 'Permission denied for check-in.';
+  end if;
+
+  if caller_role = 'reception' then
+    act_from := coalesce(nullif(auth.jwt() -> 'app_metadata' ->> 'active_from', '')::timestamptz, '-infinity'::timestamptz);
+    act_until := coalesce(nullif(auth.jwt() -> 'app_metadata' ->> 'active_until', '')::timestamptz, 'infinity'::timestamptz);
+    if now() < act_from then
+      raise exception 'Reception account is not active yet.';
+    end if;
+    if now() > act_until then
+      raise exception 'Reception account activation window has ended.';
+    end if;
+  end if;
+
+  update public.registrations
+  set
+    checked_in = coalesce(p_checked_in, true),
+    checked_in_at = case when coalesce(p_checked_in, true) then now() else null end,
+    checked_in_by = case when coalesce(p_checked_in, true) then caller_email else null end
+  where id = p_id
+  returning * into updated_row;
+
+  if not found then
+    raise exception 'Registration record not found.';
+  end if;
+
+  return to_jsonb(updated_row);
+end;
+$$;
+
+grant execute on function public.check_in_registration(uuid, boolean) to authenticated;
 
 -- 2. Dynamic form configuration table (editable from Admin Panel, readable by Public Form)
 create table if not exists public.form_configs (

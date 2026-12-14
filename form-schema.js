@@ -1437,10 +1437,67 @@
       + '</svg>';
   }
 
+  let cachedLogoPromise = null;
+  let cachedLogoDataUrl = '';
+
+  function preloadLogoDataUrl(src) {
+    const targetSrc = src || 'thaiba-logo.png';
+    if (cachedLogoDataUrl) return Promise.resolve(cachedLogoDataUrl);
+    if (cachedLogoPromise) return cachedLogoPromise;
+
+    cachedLogoPromise = (async function () {
+      try {
+        if (typeof fetch !== 'function' || typeof FileReader === 'undefined') return targetSrc;
+        const resp = await fetch(targetSrc, { cache: 'force-cache' });
+        if (!resp.ok) return targetSrc;
+        const blob = await resp.blob();
+        const dataUrl = await new Promise(function (resolve) {
+          const reader = new FileReader();
+          reader.onload = function () { resolve(typeof reader.result === 'string' ? reader.result : targetSrc); };
+          reader.onerror = function () { resolve(targetSrc); };
+          reader.readAsDataURL(blob);
+        });
+        if (typeof dataUrl === 'string' && dataUrl.startsWith('data:')) {
+          cachedLogoDataUrl = dataUrl;
+          return dataUrl;
+        }
+      } catch (_e) {}
+      return targetSrc;
+    })();
+    return cachedLogoPromise;
+  }
+
+  async function waitForPrintImagesAndPrint(containerEl, cleanupFn) {
+    if (containerEl && containerEl.querySelectorAll) {
+      const imgs = Array.from(containerEl.querySelectorAll('img'));
+      await Promise.all(imgs.map(function (img) {
+        if (img.complete && img.naturalWidth > 0) {
+          return typeof img.decode === 'function' ? img.decode().catch(function () {}) : Promise.resolve();
+        }
+        return new Promise(function (resolve) {
+          const timer = setTimeout(resolve, 1500);
+          function done() {
+            clearTimeout(timer);
+            resolve();
+          }
+          img.addEventListener('load', done, { once: true });
+          img.addEventListener('error', done, { once: true });
+        });
+      }));
+    }
+    await new Promise(function (resolve) {
+      requestAnimationFrame(function () {
+        requestAnimationFrame(resolve);
+      });
+    });
+    window.print();
+    if (cleanupFn) setTimeout(cleanupFn, 1400);
+  }
+
   function buildA4SlipHtml(record, config, opts) {
     const cfg = config || DEFAULT_FORM_CONFIG;
     const o = opts || {};
-    const logoSrc = o.logoSrc || 'thaiba-logo.png';
+    const logoSrc = o.logoSrc || cachedLogoDataUrl || 'thaiba-logo.png';
     const isDraft = Boolean(o.isDraft || (record && record.session_id && !record.id));
     const refCode = isDraft
       ? ('DRAFT-' + String(record.session_id || '').slice(0, 6).toUpperCase())
@@ -1617,6 +1674,8 @@
     buildA4Sections: buildA4Sections,
     buildA4SlipHtml: buildA4SlipHtml,
     buildQrSvg: buildQrSvg,
+    preloadLogoDataUrl: preloadLogoDataUrl,
+    waitForPrintImagesAndPrint: waitForPrintImagesAndPrint,
     getA4StandalonePrintCss: getA4StandalonePrintCss
   };
 })(window);

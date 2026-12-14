@@ -1358,8 +1358,8 @@
         renderForm(activeConfig);
       }
 
-      function renderSubmittedDetails(snapshot) {
-        submittedDetailsWrap.innerHTML = TF.buildA4SlipHtml(snapshot, activeConfig, { logoSrc: 'thaiba-logo.png' });
+      function renderSubmittedDetails(snapshot, logoUrl) {
+        submittedDetailsWrap.innerHTML = TF.buildA4SlipHtml(snapshot, activeConfig, { logoSrc: logoUrl || 'thaiba-logo.png' });
       }
 
       let activeSnapshot = null;
@@ -1384,6 +1384,11 @@
         submittedRefChip.classList.toggle('hidden', !snapshot.refCode);
 
         renderSubmittedDetails(snapshot);
+        TF.preloadLogoDataUrl('thaiba-logo.png').then(function (dataUrl) {
+          if (activeSnapshot === snapshot && dataUrl && dataUrl.startsWith('data:')) {
+            renderSubmittedDetails(snapshot, dataUrl);
+          }
+        });
         submittedDetailsWrap.classList.add('hidden');
         toggleDetailsBtn.textContent = 'View Submitted Details';
       }
@@ -1396,26 +1401,10 @@
           .replaceAll('"', '&quot;');
       }
 
-      async function getEmbeddedLogoSrc() {
-        try {
-          const resp = await fetch('thaiba-logo.png');
-          if (!resp.ok) return 'thaiba-logo.png';
-          const blob = await resp.blob();
-          return await new Promise(function (resolve) {
-            const reader = new FileReader();
-            reader.onload = function () { resolve(reader.result || 'thaiba-logo.png'); };
-            reader.onerror = function () { resolve('thaiba-logo.png'); };
-            reader.readAsDataURL(blob);
-          });
-        } catch (_e) {
-          return 'thaiba-logo.png';
-        }
-      }
-
       async function downloadReceiptFile() {
         if (!activeSnapshot) return;
         const refStr = activeSnapshot.refCode || 'CONFIRMED';
-        const logoSrc = await getEmbeddedLogoSrc();
+        const logoSrc = await TF.preloadLogoDataUrl('thaiba-logo.png');
         const slipHtml = TF.buildA4SlipHtml(activeSnapshot, activeConfig, { logoSrc: logoSrc });
 
         const docHtml = '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
@@ -1453,7 +1442,9 @@
         toggleDetailsBtn.textContent = isHidden ? 'View Submitted Details' : 'Hide Submitted Details';
       });
 
-      printSummaryBtn.addEventListener('click', function () {
+      printSummaryBtn.addEventListener('click', async function () {
+        const logoUrl = await TF.preloadLogoDataUrl('thaiba-logo.png');
+        if (activeSnapshot) renderSubmittedDetails(activeSnapshot, logoUrl);
         submittedDetailsWrap.classList.remove('hidden');
         toggleDetailsBtn.textContent = 'Hide Submitted Details';
         document.body.classList.add('printing-responder-slip');
@@ -1462,9 +1453,10 @@
           window.removeEventListener('afterprint', cleanupPrint);
         }
         window.addEventListener('afterprint', cleanupPrint);
-        window.print();
-        setTimeout(cleanupPrint, 1200);
+        await TF.waitForPrintImagesAndPrint(submittedDetailsWrap, cleanupPrint);
       });
+
+      TF.preloadLogoDataUrl('thaiba-logo.png');
 
       downloadReceiptBtn.addEventListener('click', downloadReceiptFile);
 

@@ -1657,6 +1657,12 @@ td small {
   border: 1px solid #cbd5e1;
 }
 
+.roleBadge.reception {
+  background: #ecfdf5;
+  color: #047857;
+  border: 1px solid #a7f3d0;
+}
+
 .accessGrid {
   display: grid;
   grid-template-columns: 380px minmax(0, 1fr);
@@ -2234,6 +2240,13 @@ td small {
     text-align: right !important;
   }
 
+  .a4LogoFrame,
+  .a4LogoFrame img {
+    display: block !important;
+    opacity: 1 !important;
+    visibility: visible !important;
+  }
+
   .a4StatusRow {
     justify-content: flex-end !important;
   }
@@ -2585,4 +2598,38 @@ td small {
 
 .lifecycleMetaRow strong {
   color: var(--ink);
+}
+
+.receptionBanner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 16px 18px;
+  margin-bottom: 16px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #eef7ef 0%, #f8fbf8 100%);
+  border: 1.5px solid #a9d5b1;
+  box-shadow: var(--shadow-sm);
+}
+
+.receptionScheduleBox {
+  margin: 4px 0 14px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: #f7fbf8;
+  border: 1px solid #cce3d0;
+}
+
+.receptionScheduleGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 520px) {
+  .receptionScheduleGrid {
+    grid-template-columns: 1fr;
+  }
 }
