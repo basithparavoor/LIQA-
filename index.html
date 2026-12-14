@@ -30,6 +30,7 @@
     </div>
 
     <form id="regForm" class="panel" novalidate>
+      <div id="editModeBanner" class="editModeBanner hidden"></div>
       <div id="formSections">
         <p class="empty">Loading registration form&hellip;</p>
       </div>
@@ -53,6 +54,7 @@
         <button id="toggleDetailsBtn" class="btn btnPrimary" type="button">View Submitted Details</button>
         <button id="printSummaryBtn" class="btn" type="button">Print / Save PDF</button>
         <button id="downloadReceiptBtn" class="btn" type="button">Download Receipt</button>
+        <button id="editAgainBtn" class="btn hidden" type="button">Edit Details Again</button>
       </div>
       <div id="submittedDetailsWrap" class="submittedDetailsWrap hidden"></div>
     </section>
@@ -84,6 +86,7 @@
       const progressText = document.getElementById('progressText');
       const progressFill = document.getElementById('progressFill');
       const form = document.getElementById('regForm');
+      const editModeBanner = document.getElementById('editModeBanner');
       const sectionsRoot = document.getElementById('formSections');
       const statusMsg = document.getElementById('statusMsg');
       const submitBtn = document.getElementById('submitBtn');
@@ -91,16 +94,22 @@
       const privacyEl = document.getElementById('privacyText');
       const footerEl = document.getElementById('footerText');
       const submittedView = document.getElementById('submittedView');
+      const submittedHeading = submittedView.querySelector('.stateHeading');
       const submittedMsg = document.getElementById('submittedMsg');
       const submittedMeta = document.getElementById('submittedMeta');
       const submittedRefChip = document.getElementById('submittedRefChip');
       const toggleDetailsBtn = document.getElementById('toggleDetailsBtn');
       const printSummaryBtn = document.getElementById('printSummaryBtn');
       const downloadReceiptBtn = document.getElementById('downloadReceiptBtn');
+      const editAgainBtn = document.getElementById('editAgainBtn');
       const submittedDetailsWrap = document.getElementById('submittedDetailsWrap');
       const closedView = document.getElementById('closedView');
+      const closedHeading = closedView.querySelector('.stateHeading');
       const closedMsg = document.getElementById('closedMsg');
       const closedMeta = document.getElementById('closedMeta');
+
+      const selfEditToken = String(new URLSearchParams(window.location.search).get('edit') || '').trim();
+      let selfEditRecord = null;
 
       const SUBMISSION_STORAGE_KEY = 'thaiba_liqa_submission_v1';
       const DRAFT_STORAGE_KEY = 'thaiba_liqa_live_draft_v1';
@@ -244,7 +253,7 @@
       }
 
       function scheduleLiveDraftSync(fast) {
-        if (!draftTrackingActive || isRenderingForm) return;
+        if (!draftTrackingActive || isRenderingForm || selfEditRecord) return;
         saveLocalDraftState();
         if (draftSyncTimer) clearTimeout(draftSyncTimer);
         draftSyncTimer = setTimeout(function () {
@@ -274,15 +283,17 @@
 
       function initDefaultValues(config) {
         const next = {};
-        const savedAnswers = (draftIdentity && draftIdentity.answers && typeof draftIdentity.answers === 'object')
-          ? draftIdentity.answers
-          : {};
+        const savedAnswers = (selfEditRecord && selfEditRecord.answers && typeof selfEditRecord.answers === 'object')
+          ? selfEditRecord.answers
+          : ((draftIdentity && draftIdentity.answers && typeof draftIdentity.answers === 'object') ? draftIdentity.answers : {});
         TF.flattenFields(config).forEach(function (item) {
           const f = item.field;
           const savedVal = savedAnswers[f.id];
           if (f.type === 'checkbox') {
             if (Array.isArray(savedVal)) {
               next[f.id] = savedVal.slice();
+            } else if (typeof savedVal === 'string' && savedVal.trim() !== '') {
+              next[f.id] = savedVal.split(',').map(function (s) { return s.trim(); }).filter(Boolean);
             } else {
               next[f.id] = Array.isArray(f.defaultValue) ? f.defaultValue.slice() : [];
             }
@@ -943,9 +954,19 @@
         if (window.festosEnhanceSelects) {
           window.festosEnhanceSelects(sectionsRoot);
         }
+        if (selfEditRecord) {
+          const refLabel = (selfEditRecord.meta && selfEditRecord.meta.refCode) ? (' (Ref: ' + selfEditRecord.meta.refCode + ')') : '';
+          editModeBanner.textContent = 'Editing your submitted registration' + refLabel + '. Update any fields below and save changes.';
+          editModeBanner.classList.remove('hidden');
+          submitBtnLabel.textContent = 'SAVE UPDATED DETAILS';
+        } else {
+          editModeBanner.classList.add('hidden');
+        }
         syncVisibilityAndProgress();
         isRenderingForm = false;
-        startLiveDraftSession();
+        if (!selfEditRecord) {
+          startLiveDraftSession();
+        }
       }
 
       function syncVisibilityAndProgress() {
@@ -1153,9 +1174,53 @@
         };
 
         submitBtn.disabled = true;
-        submitBtnLabel.textContent = 'SUBMITTING\u2026';
+        submitBtnLabel.textContent = selfEditRecord ? 'SAVING CHANGES\u2026' : 'SUBMITTING\u2026';
 
         try {
+          if (selfEditRecord) {
+            payload.answers = answers;
+            payload.meta = {
+              formTitle: activeConfig.branding.title,
+              labels: labels,
+              order: order
+            };
+            const editRes = await client.rpc('submit_registration_edit', {
+              p_token: selfEditToken,
+              p_payload: payload
+            });
+            if (editRes.error) {
+              showMessage('Update failed: ' + editRes.error.message, false);
+            } else {
+              const updatedMeta = (editRes.data && editRes.data.meta) ? editRes.data.meta : {};
+              const finalRef = updatedMeta.refCode || (selfEditRecord.meta && selfEditRecord.meta.refCode) || '';
+              selfEditRecord.answers = answers;
+              selfEditRecord.meta = Object.assign({}, selfEditRecord.meta || {}, updatedMeta);
+
+              const items = order.map(function (fid) {
+                return {
+                  label: labels[fid] || fid,
+                  value: TF.formatAnswer(answers[fid])
+                };
+              }).filter(function (it) { return it.value !== ''; });
+
+              const snapshot = {
+                refCode: finalRef,
+                submittedAt: (editRes.data && editRes.data.edited_at) || new Date().toISOString(),
+                eyebrow: activeConfig.branding.eyebrow || 'THAIBA GARDEN GROUP OF INSTITUTIONS',
+                formTitle: activeConfig.branding.title,
+                attending: answers.attending_liqa || '',
+                successMessage: 'Your registration details have been updated successfully.',
+                isEdited: true,
+                answers: answers,
+                meta: Object.assign({}, updatedMeta, { refCode: finalRef, formTitle: activeConfig.branding.title, labels: labels }),
+                items: items
+              };
+              if (loadSubmissionSnapshot()) saveSubmissionSnapshot(snapshot);
+              showSubmittedView(snapshot);
+            }
+            return;
+          }
+
           const latestCfg = await TF.fetchLiveFormConfig(client);
           if (TF.isRegistrationClosed(latestCfg)) {
             showClosedView(latestCfg);
@@ -1201,10 +1266,10 @@
             showSubmittedView(snapshot);
           }
         } catch (err) {
-          showMessage('Submission failed: ' + (err && err.message ? err.message : 'Network error'), false);
+          showMessage((selfEditRecord ? 'Update failed: ' : 'Submission failed: ') + (err && err.message ? err.message : 'Network error'), false);
         } finally {
           submitBtn.disabled = false;
-          submitBtnLabel.textContent = activeConfig.branding.submitText || 'SUBMIT REGISTRATION';
+          submitBtnLabel.textContent = selfEditRecord ? 'SAVE UPDATED DETAILS' : (activeConfig.branding.submitText || 'SUBMIT REGISTRATION');
         }
       });
 
@@ -1238,9 +1303,13 @@
         closedView.classList.add('hidden');
         submittedView.classList.remove('hidden');
 
+        if (submittedHeading) {
+          submittedHeading.textContent = snapshot.isEdited ? 'Registration Updated' : 'Registration Submitted';
+        }
         submittedMsg.textContent = snapshot.successMessage || activeConfig.branding.successMessage || 'Registration submitted successfully. Thank you.';
         const formattedTime = snapshot.submittedAt ? new Date(snapshot.submittedAt).toLocaleString() : '';
-        submittedMeta.textContent = formattedTime ? ('Submitted on ' + formattedTime) : '';
+        submittedMeta.textContent = formattedTime ? ((snapshot.isEdited ? 'Updated on ' : 'Submitted on ') + formattedTime) : '';
+        editAgainBtn.classList.toggle('hidden', !selfEditRecord);
 
         const refText = snapshot.refCode ? ('Ref: ' + snapshot.refCode) : 'Confirmed';
         submittedRefChip.textContent = refText;
@@ -1331,9 +1400,42 @@
 
       downloadReceiptBtn.addEventListener('click', downloadReceiptFile);
 
-      TF.fetchLiveFormConfig(client).then(function (cfg) {
+      editAgainBtn.addEventListener('click', function () {
+        if (!selfEditRecord) return;
+        submittedView.classList.add('hidden');
+        form.classList.remove('hidden');
+        renderForm(activeConfig);
+      });
+
+      TF.fetchLiveFormConfig(client).then(async function (cfg) {
         activeConfig = cfg;
         applyBranding(cfg.branding);
+
+        if (selfEditToken) {
+          if (!client) {
+            if (closedHeading) closedHeading.textContent = 'Edit Link Unavailable';
+            closedMsg.textContent = 'Unable to connect to the server. Please try again later.';
+            closedMeta.textContent = '';
+            form.classList.add('hidden');
+            progressWrap.classList.add('hidden');
+            closedView.classList.remove('hidden');
+            return;
+          }
+          const editRes = await client.rpc('get_registration_for_edit', { p_token: selfEditToken });
+          if (editRes.error || !editRes.data) {
+            if (closedHeading) closedHeading.textContent = 'Edit Link Unavailable';
+            closedMsg.textContent = 'This registration edit link is invalid, expired, or has been disabled by the administrator.';
+            closedMeta.textContent = '';
+            form.classList.add('hidden');
+            progressWrap.classList.add('hidden');
+            closedView.classList.remove('hidden');
+            return;
+          }
+          selfEditRecord = editRes.data;
+          renderForm(cfg);
+          return;
+        }
+
         const saved = loadSubmissionSnapshot();
         if (saved) {
           showSubmittedView(saved);

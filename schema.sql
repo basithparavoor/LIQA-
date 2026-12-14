@@ -34,7 +34,10 @@ create table if not exists public.registrations (
   departure_date date,
   departure_time time,
   answers jsonb not null default '{}'::jsonb,
-  meta jsonb not null default '{}'::jsonb
+  meta jsonb not null default '{}'::jsonb,
+  edit_token text,
+  edit_enabled boolean not null default false,
+  edited_at timestamptz
 );
 
 -- If upgrading from an older schema, relax rigid legacy constraints so customized forms work freely.
@@ -50,7 +53,10 @@ alter table public.registrations
   add column if not exists at_main_campus text,
   add column if not exists attending_liqa text,
   add column if not exists answers jsonb not null default '{}'::jsonb,
-  add column if not exists meta jsonb not null default '{}'::jsonb;
+  add column if not exists meta jsonb not null default '{}'::jsonb,
+  add column if not exists edit_token text,
+  add column if not exists edit_enabled boolean not null default false,
+  add column if not exists edited_at timestamptz;
 
 alter table public.registrations
   alter column place drop not null,
@@ -138,6 +144,163 @@ create policy "Admins can delete registrations"
 
 create index if not exists registrations_created_at_idx on public.registrations (created_at desc);
 create index if not exists registrations_department_idx on public.registrations (department);
+create unique index if not exists registrations_edit_token_uidx on public.registrations (edit_token) where edit_token is not null;
+
+-- Self-service edit RPCs for selected registrants granted an edit link by Admin
+create or replace function public.get_registration_for_edit(p_token text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  rec public.registrations%rowtype;
+  merged jsonb;
+begin
+  if coalesce(length(trim(p_token)), 0) < 12 then
+    return null;
+  end if;
+
+  select * into rec
+  from public.registrations
+  where edit_token = trim(p_token)
+    and edit_enabled = true
+  limit 1;
+
+  if not found then
+    return null;
+  end if;
+
+  merged := jsonb_strip_nulls(jsonb_build_object(
+    'full_name', rec.full_name,
+    'email', rec.email,
+    'phone', rec.phone,
+    'whatsapp', rec.whatsapp,
+    'place', rec.place,
+    'post_office', rec.post_office,
+    'district', rec.district,
+    'state', rec.state,
+    'pin', rec.pin,
+    'department', rec.department,
+    'institution', rec.institution,
+    'moral_unit', rec.moral_unit,
+    'moral_division', rec.moral_division,
+    'designation', rec.designation,
+    'tgi_id', rec.tgi_id,
+    'attending_liqa', rec.attending_liqa,
+    'food_preference', rec.food_preference,
+    'with_family', rec.with_family,
+    'family_total', rec.family_total,
+    'male_members', rec.male_members,
+    'female_members', rec.female_members,
+    'adult_members', rec.adult_members,
+    'child_members', rec.child_members,
+    'at_main_campus', rec.at_main_campus,
+    'arrival_date', rec.arrival_date,
+    'arrival_time', rec.arrival_time,
+    'departure_date', rec.departure_date,
+    'departure_time', rec.departure_time
+  )) || coalesce(rec.answers, '{}'::jsonb);
+
+  return jsonb_build_object(
+    'id', rec.id,
+    'created_at', rec.created_at,
+    'edited_at', rec.edited_at,
+    'answers', merged,
+    'meta', coalesce(rec.meta, '{}'::jsonb)
+  );
+end;
+$$;
+
+create or replace function public.submit_registration_edit(p_token text, p_payload jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  rec public.registrations%rowtype;
+  ans jsonb;
+  next_meta jsonb;
+  has_val boolean;
+begin
+  if coalesce(length(trim(p_token)), 0) < 12 or p_payload is null then
+    raise exception 'Invalid edit request.';
+  end if;
+
+  select * into rec
+  from public.registrations
+  where edit_token = trim(p_token)
+    and edit_enabled = true
+  limit 1;
+
+  if not found then
+    raise exception 'This edit link is invalid or has been disabled.';
+  end if;
+
+  ans := coalesce(p_payload -> 'answers', '{}'::jsonb);
+  select exists (
+    select 1 from jsonb_each_text(ans) as kv(k, v)
+    where nullif(trim(v), '') is not null
+  ) into has_val;
+
+  if not coalesce(has_val, false) then
+    raise exception 'Cannot save an empty registration.';
+  end if;
+
+  next_meta := coalesce(rec.meta, '{}'::jsonb)
+    || coalesce(p_payload -> 'meta', '{}'::jsonb)
+    || jsonb_build_object('lastEditedByRegistrantAt', now());
+  if (rec.meta ->> 'refCode') is not null then
+    next_meta := next_meta || jsonb_build_object('refCode', rec.meta ->> 'refCode');
+  end if;
+
+  update public.registrations
+  set
+    full_name = nullif(trim(coalesce(p_payload ->> 'full_name', '')), ''),
+    email = nullif(trim(coalesce(p_payload ->> 'email', '')), ''),
+    phone = nullif(trim(coalesce(p_payload ->> 'phone', '')), ''),
+    whatsapp = nullif(trim(coalesce(p_payload ->> 'whatsapp', '')), ''),
+    place = nullif(trim(coalesce(p_payload ->> 'place', '')), ''),
+    post_office = nullif(trim(coalesce(p_payload ->> 'post_office', '')), ''),
+    district = nullif(trim(coalesce(p_payload ->> 'district', '')), ''),
+    state = nullif(trim(coalesce(p_payload ->> 'state', '')), ''),
+    pin = nullif(trim(coalesce(p_payload ->> 'pin', '')), ''),
+    department = nullif(trim(coalesce(p_payload ->> 'department', '')), ''),
+    institution = nullif(trim(coalesce(p_payload ->> 'institution', '')), ''),
+    moral_unit = nullif(trim(coalesce(p_payload ->> 'moral_unit', '')), ''),
+    moral_division = nullif(trim(coalesce(p_payload ->> 'moral_division', '')), ''),
+    designation = nullif(trim(coalesce(p_payload ->> 'designation', '')), ''),
+    tgi_id = nullif(trim(coalesce(p_payload ->> 'tgi_id', '')), ''),
+    attending_liqa = nullif(trim(coalesce(p_payload ->> 'attending_liqa', '')), ''),
+    food_preference = nullif(trim(coalesce(p_payload ->> 'food_preference', '')), ''),
+    with_family = nullif(trim(coalesce(p_payload ->> 'with_family', '')), ''),
+    family_total = coalesce(nullif(p_payload ->> 'family_total', '')::integer, 0),
+    male_members = coalesce(nullif(p_payload ->> 'male_members', '')::integer, 0),
+    female_members = coalesce(nullif(p_payload ->> 'female_members', '')::integer, 0),
+    adult_members = coalesce(nullif(p_payload ->> 'adult_members', '')::integer, 0),
+    child_members = coalesce(nullif(p_payload ->> 'child_members', '')::integer, 0),
+    at_main_campus = nullif(trim(coalesce(p_payload ->> 'at_main_campus', '')), ''),
+    arrival_date = nullif(trim(coalesce(p_payload ->> 'arrival_date', '')), '')::date,
+    arrival_time = nullif(trim(coalesce(p_payload ->> 'arrival_time', '')), '')::time,
+    departure_date = nullif(trim(coalesce(p_payload ->> 'departure_date', '')), '')::date,
+    departure_time = nullif(trim(coalesce(p_payload ->> 'departure_time', '')), '')::time,
+    answers = ans,
+    meta = next_meta,
+    edited_at = now()
+  where id = rec.id
+  returning * into rec;
+
+  return jsonb_build_object(
+    'id', rec.id,
+    'edited_at', rec.edited_at,
+    'meta', rec.meta
+  );
+end;
+$$;
+
+grant execute on function public.get_registration_for_edit(text) to anon, authenticated;
+grant execute on function public.submit_registration_edit(text, jsonb) to anon, authenticated;
 
 -- 2. Dynamic form configuration table (editable from Admin Panel, readable by Public Form)
 create table if not exists public.form_configs (

@@ -150,6 +150,8 @@
         <span id="bulkBarCount" class="bulkBarCount">0 selected</span>
         <div class="actions">
           <button id="bulkEditBtn" class="btn btnSm btnPrimary hidden" type="button">Edit Selected</button>
+          <button id="bulkAllowEditBtn" class="btn btnSm btnPrimary hidden" type="button">Give Edit Link</button>
+          <button id="bulkRevokeEditBtn" class="btn btnSm hidden" type="button">Disable Edit</button>
           <button id="bulkPrintBtn" class="btn btnSm" type="button">Print Separately</button>
           <button id="bulkCsvBtn" class="btn btnSm" type="button">Export Selected CSV</button>
           <button id="bulkDeleteBtn" class="btn btnSm btnDanger hidden" type="button">Delete Selected</button>
@@ -425,6 +427,8 @@
       const bulkBar = document.getElementById('bulkBar');
       const bulkBarCount = document.getElementById('bulkBarCount');
       const bulkEditBtn = document.getElementById('bulkEditBtn');
+      const bulkAllowEditBtn = document.getElementById('bulkAllowEditBtn');
+      const bulkRevokeEditBtn = document.getElementById('bulkRevokeEditBtn');
       const bulkPrintBtn = document.getElementById('bulkPrintBtn');
       const bulkCsvBtn = document.getElementById('bulkCsvBtn');
       const bulkDeleteBtn = document.getElementById('bulkDeleteBtn');
@@ -805,6 +809,32 @@
         acts.appendChild(prBtn);
 
         if (canEditPortal()) {
+          const linkBtn = document.createElement('button');
+          linkBtn.type = 'button';
+          linkBtn.className = 'btn btnSm';
+          linkBtn.textContent = row.edit_enabled ? 'Edit Link (Active)' : 'Give Edit Link';
+          linkBtn.addEventListener('click', function () {
+            if (row.edit_enabled && row.edit_token) {
+              openShareEditLinksModal([row]);
+            } else {
+              setRegistrantEditAccess([row], true);
+            }
+          });
+          acts.appendChild(linkBtn);
+
+          if (row.edit_enabled) {
+            const revBtn = document.createElement('button');
+            revBtn.type = 'button';
+            revBtn.className = 'btn btnSm btnDanger';
+            revBtn.textContent = 'Disable Edit';
+            revBtn.addEventListener('click', function () {
+              setRegistrantEditAccess([row], false).then(function (ok) {
+                if (ok) closeModal();
+              });
+            });
+            acts.appendChild(revBtn);
+          }
+
           const edBtn = document.createElement('button');
           edBtn.type = 'button';
           edBtn.className = 'btn btnSm btnPrimary';
@@ -924,7 +954,166 @@
         bulkBar.classList.toggle('hidden', count === 0);
         bulkBarCount.textContent = count + ' registration(s) selected';
         bulkEditBtn.classList.toggle('hidden', !canEditPortal());
+        bulkAllowEditBtn.classList.toggle('hidden', !canEditPortal());
+        bulkRevokeEditBtn.classList.toggle('hidden', !canEditPortal());
         bulkDeleteBtn.classList.toggle('hidden', !canEditPortal());
+      }
+
+      function generateRegistrantEditToken() {
+        const bytes = new Uint8Array(12);
+        if (window.crypto && window.crypto.getRandomValues) {
+          window.crypto.getRandomValues(bytes);
+        } else {
+          for (let i = 0; i < bytes.length; i += 1) bytes[i] = Math.floor(Math.random() * 256);
+        }
+        return 'ed_' + Array.from(bytes, function (b) { return b.toString(16).padStart(2, '0'); }).join('');
+      }
+
+      function buildRegistrantEditUrl(token) {
+        try {
+          const u = new URL(cleanPublicUrl);
+          u.searchParams.set('edit', token);
+          return u.href;
+        } catch (_e) {
+          return cleanPublicUrl + (cleanPublicUrl.includes('?') ? '&' : '?') + 'edit=' + encodeURIComponent(token);
+        }
+      }
+
+      function openShareEditLinksModal(targetRows) {
+        const valid = (targetRows || []).filter(function (r) { return r && r.edit_token; });
+        if (!valid.length) return;
+
+        const wrap = document.createElement('div');
+        const intro = document.createElement('p');
+        intro.className = 'sub';
+        intro.style.marginBottom = '12px';
+        intro.textContent = 'Selected registrant(s) can now open their personal link below to edit their submitted details directly:';
+        wrap.appendChild(intro);
+
+        const allLines = valid.map(function (r) {
+          const nm = getRowValue(r, 'full_name') || getRowValue(r, 'phone') || 'Registrant';
+          return nm + ': ' + buildRegistrantEditUrl(r.edit_token);
+        }).join('\n');
+
+        const topBar = document.createElement('div');
+        topBar.className = 'actions';
+        topBar.style.marginBottom = '14px';
+        topBar.style.justifyContent = 'space-between';
+
+        const copyAllBtn = document.createElement('button');
+        copyAllBtn.type = 'button';
+        copyAllBtn.className = 'btn btnPrimary btnSm';
+        copyAllBtn.textContent = valid.length > 1 ? ('Copy All ' + valid.length + ' Edit Links') : 'Copy Edit Link';
+        copyAllBtn.addEventListener('click', function () {
+          const textToCopy = valid.length === 1 ? buildRegistrantEditUrl(valid[0].edit_token) : allLines;
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(textToCopy);
+          }
+          copyAllBtn.textContent = 'Copied!';
+          setTimeout(function () {
+            copyAllBtn.textContent = valid.length > 1 ? ('Copy All ' + valid.length + ' Edit Links') : 'Copy Edit Link';
+          }, 1600);
+        });
+        topBar.appendChild(copyAllBtn);
+        wrap.appendChild(topBar);
+
+        valid.forEach(function (r) {
+          const name = getRowValue(r, 'full_name') || getRowValue(r, 'place') || 'Registrant';
+          const phone = getRowValue(r, 'phone');
+          const email = getRowValue(r, 'email');
+          const waRaw = (getRowValue(r, 'whatsapp') || phone).replace(/[^\d]/g, '');
+          const link = buildRegistrantEditUrl(r.edit_token);
+
+          const card = document.createElement('div');
+          card.className = 'accessUserRow';
+
+          const meta = document.createElement('div');
+          meta.className = 'accessUserMeta';
+          const nmEl = document.createElement('div');
+          nmEl.className = 'accessUserName';
+          nmEl.textContent = name;
+          const subEl = document.createElement('div');
+          subEl.className = 'accessUserSub';
+          subEl.textContent = [phone, email].filter(Boolean).join(' \u00b7 ') || 'Self-edit link enabled';
+          const linkInp = document.createElement('input');
+          linkInp.type = 'text';
+          linkInp.readOnly = true;
+          linkInp.value = link;
+          linkInp.style.marginTop = '6px';
+          linkInp.style.fontSize = '12px';
+          linkInp.addEventListener('click', function () { linkInp.select(); });
+          meta.appendChild(nmEl);
+          meta.appendChild(subEl);
+          meta.appendChild(linkInp);
+
+          const ctrls = document.createElement('div');
+          ctrls.className = 'accessUserControls';
+
+          const cpBtn = document.createElement('button');
+          cpBtn.type = 'button';
+          cpBtn.className = 'btn btnSm';
+          cpBtn.textContent = 'Copy';
+          cpBtn.addEventListener('click', function () {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(link);
+            }
+            cpBtn.textContent = 'Copied!';
+            setTimeout(function () { cpBtn.textContent = 'Copy'; }, 1400);
+          });
+          ctrls.appendChild(cpBtn);
+
+          if (waRaw && waRaw.length >= 10) {
+            const waDigits = waRaw.length === 10 ? ('91' + waRaw) : waRaw;
+            const waMsg = 'Assalamu Alaikum ' + name + ', you can update your Thaiba registration details using this link: ' + link;
+            const waBtn = document.createElement('a');
+            waBtn.className = 'btn btnSm btnPrimary';
+            waBtn.href = 'https://wa.me/' + waDigits + '?text=' + encodeURIComponent(waMsg);
+            waBtn.target = '_blank';
+            waBtn.rel = 'noopener';
+            waBtn.textContent = 'Send WhatsApp \u2197';
+            ctrls.appendChild(waBtn);
+          }
+
+          card.appendChild(meta);
+          card.appendChild(ctrls);
+          wrap.appendChild(card);
+        });
+
+        openModal('Registrant Self-Edit Links (' + valid.length + ')', wrap);
+      }
+
+      async function setRegistrantEditAccess(targetRows, enable) {
+        if (!canEditPortal() || !targetRows || !targetRows.length) return false;
+        setBanner(dashMsg, '');
+        const updatedList = [];
+        try {
+          for (const r of targetRows) {
+            const token = r.edit_token || generateRegistrantEditToken();
+            const res = await client
+              .from('registrations')
+              .update({ edit_enabled: Boolean(enable), edit_token: token })
+              .eq('id', r.id)
+              .select('*')
+              .single();
+            if (res.error) throw new Error(res.error.message);
+            const idx = rows.findIndex(function (x) { return x.id === r.id; });
+            if (idx >= 0 && res.data) {
+              rows[idx] = res.data;
+              updatedList.push(res.data);
+            }
+          }
+          renderRegistrations();
+          if (enable) {
+            openShareEditLinksModal(updatedList);
+            setBanner(dashMsg, 'Edit access enabled for ' + updatedList.length + ' registrant(s).', 'success');
+          } else {
+            setBanner(dashMsg, 'Edit access disabled for ' + updatedList.length + ' registrant(s).', 'success');
+          }
+          return true;
+        } catch (err) {
+          setBanner(dashMsg, 'Failed to update edit access: ' + err.message, 'error');
+          return false;
+        }
       }
 
       function printRegistrationSlips(rowsToPrint) {
@@ -1838,6 +2027,23 @@
             s1.textContent = [desig, new Date(r.created_at).toLocaleDateString()].filter(Boolean).join(' · ');
             tdReg.appendChild(p1);
             tdReg.appendChild(s1);
+            if (r.edit_enabled || r.edited_at) {
+              const ebWrap = document.createElement('div');
+              ebWrap.className = 'cellBadges';
+              if (r.edit_enabled) {
+                const ep = document.createElement('span');
+                ep.className = 'statusPill yes';
+                ep.textContent = 'Edit Link Active';
+                ebWrap.appendChild(ep);
+              }
+              if (r.edited_at) {
+                const ep2 = document.createElement('span');
+                ep2.className = 'statusPill dept';
+                ep2.textContent = 'Edited';
+                ebWrap.appendChild(ep2);
+              }
+              tdReg.appendChild(ebWrap);
+            }
             tr.appendChild(tdReg);
 
             // 2. Contact
@@ -2005,7 +2211,7 @@
           const titleDiv = document.createElement('div');
           const titleEl = document.createElement('div');
           titleEl.className = 'subCardTitle';
-          titleEl.textContent = fullName || place || 'Registration';
+          titleEl.textContent = fullName || email || phone || place || 'Untitled Entry';
           const timeEl = document.createElement('div');
           timeEl.className = 'subCardTime';
           timeEl.textContent = [desig, inst].filter(Boolean).join(' · ') || new Date(r.created_at).toLocaleString();
@@ -4020,6 +4226,12 @@
       copyEmailsBtn.addEventListener('click', openCollectedEmailsModal);
       csvBtn.addEventListener('click', function () { exportCsv(); });
       bulkEditBtn.addEventListener('click', openBulkEditModal);
+      bulkAllowEditBtn.addEventListener('click', function () {
+        setRegistrantEditAccess(getSelectedRows(), true);
+      });
+      bulkRevokeEditBtn.addEventListener('click', function () {
+        setRegistrantEditAccess(getSelectedRows(), false);
+      });
       bulkPrintBtn.addEventListener('click', function () { printRegistrationSlips(getSelectedRows()); });
       bulkCsvBtn.addEventListener('click', function () { exportCsv(getSelectedRows()); });
       bulkClearBtn.addEventListener('click', function () {
