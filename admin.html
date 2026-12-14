@@ -876,85 +876,12 @@
 
       function printRegistrationSlips(rowsToPrint) {
         if (!rowsToPrint || !rowsToPrint.length) return;
-        adminPrintArea.innerHTML = '';
-        const cols = getDisplayColumns();
-
-        rowsToPrint.forEach(function (r, idx) {
-          const slip = document.createElement('div');
-          slip.className = 'printSlip' + (idx < rowsToPrint.length - 1 ? ' printSlipBreak' : '');
-
-          const head = document.createElement('div');
-          head.className = 'receiptHeader';
-
-          const brand = document.createElement('div');
-          brand.className = 'receiptBrand';
-          const img = document.createElement('img');
-          img.src = 'thaiba-logo.png';
-          img.alt = 'Thaiba Garden Institutes';
-          const titleBox = document.createElement('div');
-          const h = document.createElement('h3');
-          h.className = 'receiptTitle';
-          h.textContent = (r.meta && r.meta.formTitle) ? r.meta.formTitle : (liveConfig.branding.title || 'Registration Slip');
-          const sub = document.createElement('p');
-          sub.className = 'receiptSub';
-          sub.textContent = liveConfig.branding.eyebrow || 'THAIBA GARDEN GROUP OF INSTITUTIONS';
-          titleBox.appendChild(h);
-          titleBox.appendChild(sub);
-          brand.appendChild(img);
-          brand.appendChild(titleBox);
-
-          const refChip = document.createElement('span');
-          refChip.className = 'refChip';
-          const ref = (r.meta && r.meta.refCode) ? r.meta.refCode : String(r.id || '').slice(0, 8).toUpperCase();
-          refChip.textContent = 'Ref: ' + ref;
-
-          head.appendChild(brand);
-          head.appendChild(refChip);
-          slip.appendChild(head);
-
-          const grid = document.createElement('div');
-          grid.className = 'printSlipGrid';
-          const metaLabels = (r.meta && r.meta.labels) ? r.meta.labels : {};
-
-          const subItem = document.createElement('div');
-          subItem.className = 'printField';
-          const subL = document.createElement('label');
-          subL.textContent = 'Submitted At';
-          const subV = document.createElement('div');
-          subV.textContent = new Date(r.created_at).toLocaleString();
-          subItem.appendChild(subL);
-          subItem.appendChild(subV);
-          grid.appendChild(subItem);
-
-          cols.forEach(function (c) {
-            const val = getRowValue(r, c.id);
-            if (val === '') return;
-            const item = document.createElement('div');
-            item.className = 'printField';
-            const lbl = document.createElement('label');
-            lbl.textContent = metaLabels[c.id] || c.label;
-            const d = document.createElement('div');
-            d.textContent = val;
-            item.appendChild(lbl);
-            item.appendChild(d);
-            grid.appendChild(item);
+        adminPrintArea.innerHTML = rowsToPrint.map(function (r, idx) {
+          return TF.buildA4SlipHtml(r, liveConfig, {
+            logoSrc: 'thaiba-logo.png',
+            pageBreakAfter: idx < rowsToPrint.length - 1
           });
-
-          slip.appendChild(grid);
-
-          const foot = document.createElement('div');
-          foot.className = 'receiptFooterNote';
-          const att = getRowValue(r, 'attending_liqa').toUpperCase();
-          const leftNote = document.createElement('span');
-          leftNote.textContent = att === 'NO' ? 'Status: Not Attending' : 'Programme Venue: THAIBA BAGHAIT CAMPUS';
-          const rightNote = document.createElement('span');
-          rightNote.textContent = 'Printed: ' + new Date().toLocaleString();
-          foot.appendChild(leftNote);
-          foot.appendChild(rightNote);
-          slip.appendChild(foot);
-
-          adminPrintArea.appendChild(slip);
-        });
+        }).join('');
 
         document.body.classList.add('printing-admin-slips');
         function cleanup() {

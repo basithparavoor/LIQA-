@@ -1063,6 +1063,212 @@
     return ageSum;
   }
 
+  function escapeHtmlText(str) {
+    return String(str == null ? '' : str)
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;')
+      .replaceAll('"', '&quot;')
+      .replaceAll("'", '&#39;');
+  }
+
+  function buildA4Sections(record, config) {
+    const cfg = config || DEFAULT_FORM_CONFIG;
+    const answers = (record && record.answers && typeof record.answers === 'object') ? record.answers : {};
+    const labelsMeta = (record && record.meta && record.meta.labels) ? record.meta.labels : {};
+
+    function valOf(fid) {
+      if (Object.prototype.hasOwnProperty.call(answers, fid)) {
+        return formatAnswer(answers[fid]).trim();
+      }
+      if (record && Object.prototype.hasOwnProperty.call(record, fid) && record[fid] != null) {
+        return String(record[fid]).trim();
+      }
+      return '';
+    }
+
+    const usedIds = new Set();
+    const sectionsOut = [];
+
+    (cfg.sections || []).forEach(function (sec) {
+      const items = [];
+      (sec.fields || []).forEach(function (fld) {
+        const v = valOf(fld.id);
+        if (v !== '') {
+          usedIds.add(fld.id);
+          items.push({
+            id: fld.id,
+            label: labelsMeta[fld.id] || fld.label,
+            value: v,
+            full: fld.width === 'full' && fld.type === 'textarea'
+          });
+        }
+      });
+
+      if (items.length) {
+        sectionsOut.push({
+          id: sec.id,
+          title: sec.title,
+          description: sec.description || '',
+          items: items
+        });
+      }
+    });
+
+    // Fallback: if record came from a snapshot items array without answers map
+    if (!sectionsOut.length && record && Array.isArray(record.items)) {
+      const snapItems = record.items
+        .filter(function (it) { return it && String(it.value || '').trim() !== ''; })
+        .map(function (it, idx) {
+          return { id: 'snap_' + idx, label: it.label, value: String(it.value), full: false };
+        });
+      if (snapItems.length) {
+        sectionsOut.push({ id: 'sec_all', title: 'Submitted Information', description: '', items: snapItems });
+      }
+    } else {
+      const extra = [];
+      Object.keys(answers).forEach(function (k) {
+        if (usedIds.has(k)) return;
+        const v = formatAnswer(answers[k]).trim();
+        if (v !== '') {
+          extra.push({ id: k, label: labelsMeta[k] || k, value: v, full: false });
+        }
+      });
+      LEGACY_FIELDS.forEach(function (k) {
+        if (usedIds.has(k) || Object.prototype.hasOwnProperty.call(answers, k)) return;
+        const v = valOf(k);
+        if (v !== '' && !(NUMBER_LEGACY_FIELDS.has(k) && v === '0')) {
+          extra.push({ id: k, label: labelsMeta[k] || k, value: v, full: false });
+        }
+      });
+      if (extra.length) {
+        sectionsOut.push({ id: 'sec_extra', title: 'Additional Responses', description: '', items: extra });
+      }
+    }
+
+    return {
+      sections: sectionsOut,
+      attending: valOf('attending_liqa').toUpperCase(),
+      atMainCampus: valOf('at_main_campus').toUpperCase()
+    };
+  }
+
+  function buildA4SlipHtml(record, config, opts) {
+    const cfg = config || DEFAULT_FORM_CONFIG;
+    const o = opts || {};
+    const logoSrc = o.logoSrc || 'thaiba-logo.png';
+    const refCode = (record && record.meta && record.meta.refCode)
+      || (record && record.refCode)
+      || (record && record.id ? String(record.id).slice(0, 8).toUpperCase() : 'CONFIRMED');
+    const submittedRaw = (record && (record.created_at || record.submittedAt)) || new Date().toISOString();
+    const submittedStr = new Date(submittedRaw).toLocaleString();
+    const eyebrow = (record && record.eyebrow) || (cfg.branding && cfg.branding.eyebrow) || 'THAIBA GARDEN GROUP OF INSTITUTIONS';
+    const formTitle = (record && record.meta && record.meta.formTitle)
+      || (record && record.formTitle)
+      || (cfg.branding && cfg.branding.title)
+      || 'Registration Slip';
+
+    const structured = buildA4Sections(record, cfg);
+    const att = structured.attending || String((record && record.attending) || '').toUpperCase();
+    const isNotComing = att === 'NO';
+
+    let statusPillHtml = '<span class="a4StatusPill confirmed">REGISTERED</span>';
+    if (att === 'YES') {
+      statusPillHtml = '<span class="a4StatusPill attending">COMING TO LIQA\'</span>';
+    } else if (isNotComing) {
+      statusPillHtml = '<span class="a4StatusPill notcoming">NOT ATTENDING</span>';
+    }
+    if (!isNotComing && structured.atMainCampus === 'YES') {
+      statusPillHtml += ' <span class="a4StatusPill maincampus">MAIN CAMPUS</span>';
+    }
+
+    const sectionsHtml = structured.sections.map(function (sec, idx) {
+      const cellsHtml = sec.items.map(function (it) {
+        return '<div class="a4Cell' + (it.full ? ' full' : '') + '">'
+          + '<div class="a4CellLbl">' + escapeHtmlText(it.label) + '</div>'
+          + '<div class="a4CellVal">' + escapeHtmlText(it.value) + '</div>'
+          + '</div>';
+      }).join('');
+
+      return '<section class="a4Section">'
+        + '<div class="a4SecHead">'
+        + '<span class="a4SecNum">' + String(idx + 1).padStart(2, '0') + '</span>'
+        + '<span class="a4SecTitle">' + escapeHtmlText(sec.title) + '</span>'
+        + (sec.description && !sec.description.toLowerCase().includes('venue:')
+            ? '<span class="a4SecDesc">' + escapeHtmlText(sec.description) + '</span>'
+            : '')
+        + '</div>'
+        + '<div class="a4Grid">' + cellsHtml + '</div>'
+        + '</section>';
+    }).join('');
+
+    const venueHtml = !isNotComing
+      ? '<div class="a4VenueLine">&#128205; Programme Venue: <strong>THAIBA BAGHAIT CAMPUS</strong></div>'
+      : '';
+
+    return '<article class="a4Slip' + (o.pageBreakAfter ? ' a4PageBreak' : '') + '">'
+      + '<div class="a4AccentBar"></div>'
+      + '<header class="a4Header">'
+      + '  <div class="a4BrandLeft">'
+      + '    <div class="a4LogoFrame"><img src="' + escapeHtmlText(logoSrc) + '" alt="Thaiba Garden Institutes" /></div>'
+      + '    <div>'
+      + '      <div class="a4Eyebrow">' + escapeHtmlText(eyebrow) + '</div>'
+      + '      <h2 class="a4Title">' + escapeHtmlText(formTitle) + '</h2>'
+      +        venueHtml
+      + '    </div>'
+      + '  </div>'
+      + '  <div class="a4MetaRight">'
+      + '    <div class="a4DocTag">OFFICIAL REGISTRATION RECORD</div>'
+      + '    <div class="a4RefCode">Ref: ' + escapeHtmlText(refCode) + '</div>'
+      + '    <div class="a4StatusRow">' + statusPillHtml + '</div>'
+      + '    <div class="a4Time">Submitted: ' + escapeHtmlText(submittedStr) + '</div>'
+      + '  </div>'
+      + '</header>'
+      + '<div class="a4Body">' + sectionsHtml + '</div>'
+      + '<footer class="a4Footer">'
+      + '  <span>' + escapeHtmlText(eyebrow) + '</span>'
+      + '  <span>Ref: ' + escapeHtmlText(refCode) + ' &bull; Printed ' + escapeHtmlText(new Date().toLocaleDateString()) + '</span>'
+      + '</footer>'
+      + '</article>';
+  }
+
+  function getA4StandalonePrintCss() {
+    return '@page{size:A4 portrait;margin:10mm 12mm;}'
+      + '*{box-sizing:border-box;-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important;}'
+      + 'body{margin:0;padding:12px;background:#f6f8f5;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#272d32;}'
+      + '.a4Slip{max-width:186mm;margin:0 auto;background:#fff;border:1px solid #cdd7ce;border-radius:10px;overflow:hidden;}'
+      + '.a4AccentBar{height:5px;background:linear-gradient(90deg,#2a783a,#42a255,#84c87b,#afd37b);}'
+      + '.a4Header{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;padding:12px 16px;border-bottom:1.5px solid #dde5dd;background:#fbfdfb;}'
+      + '.a4BrandLeft{display:flex;align-items:center;gap:12px;min-width:0;}'
+      + '.a4LogoFrame{width:46px;height:54px;padding:4px;border-radius:10px;background:#fff;border:1px solid #dde5dd;flex-shrink:0;display:flex;align-items:center;justify-content:center;}'
+      + '.a4LogoFrame img{width:100%;height:100%;object-fit:contain;display:block;}'
+      + '.a4Eyebrow{font-size:9px;font-weight:800;letter-spacing:1.3px;text-transform:uppercase;color:#42a255;margin-bottom:2px;}'
+      + '.a4Title{margin:0;font-size:16px;font-weight:800;letter-spacing:-0.02em;color:#272d32;line-height:1.2;}'
+      + '.a4VenueLine{margin-top:4px;font-size:10.5px;color:#2a783a;font-weight:600;}'
+      + '.a4MetaRight{text-align:right;flex-shrink:0;}'
+      + '.a4DocTag{font-size:8.5px;font-weight:800;letter-spacing:1px;color:#6c747a;margin-bottom:3px;}'
+      + '.a4RefCode{display:inline-block;padding:3px 9px;border-radius:999px;background:#eef7ef;border:1px solid #c3dec6;color:#2a783a;font-size:11px;font-weight:800;letter-spacing:0.5px;}'
+      + '.a4StatusRow{margin-top:5px;display:flex;justify-content:flex-end;gap:4px;flex-wrap:wrap;}'
+      + '.a4StatusPill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:9px;font-weight:800;letter-spacing:0.4px;}'
+      + '.a4StatusPill.attending,.a4StatusPill.confirmed,.a4StatusPill.maincampus{background:#eef7ef;color:#2a783a;border:1px solid #c3dec6;}'
+      + '.a4StatusPill.notcoming{background:#fef7e8;color:#8a5600;border:1px solid #f4deb2;}'
+      + '.a4Time{margin-top:4px;font-size:9.5px;color:#6c747a;}'
+      + '.a4Body{padding:10px 16px 12px;}'
+      + '.a4Section{margin-bottom:9px;break-inside:avoid;page-break-inside:avoid;}'
+      + '.a4Section:last-child{margin-bottom:0;}'
+      + '.a4SecHead{display:flex;align-items:center;gap:7px;padding-bottom:4px;margin-bottom:6px;border-bottom:1px solid #e2e8e2;}'
+      + '.a4SecNum{font-size:9.5px;font-weight:800;padding:1px 7px;border-radius:999px;background:#eef7ef;color:#2a783a;}'
+      + '.a4SecTitle{font-size:11.5px;font-weight:800;color:#272d32;letter-spacing:-0.01em;}'
+      + '.a4SecDesc{font-size:9.5px;color:#6c747a;margin-left:auto;}'
+      + '.a4Grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px 8px;}'
+      + '.a4Cell{padding:5px 8px;border:1px solid #e4ebe4;border-radius:6px;background:#fafcfa;min-width:0;}'
+      + '.a4Cell.full{grid-column:1/-1;}'
+      + '.a4CellLbl{font-size:8.5px;font-weight:700;text-transform:uppercase;letter-spacing:0.5px;color:#6c747a;margin-bottom:1px;}'
+      + '.a4CellVal{font-size:11px;font-weight:700;color:#272d32;word-break:break-word;line-height:1.3;}'
+      + '.a4Footer{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 16px;border-top:1px dashed #cdd7ce;background:#fbfdfb;font-size:9.5px;color:#6c747a;font-weight:600;}'
+      + '@media print{body{padding:0;background:#fff;}.a4Slip{border-radius:0;border:1px solid #cdd7ce;max-width:100%;}}';
+  }
+
   global.ThaibaForm = {
     DEFAULT_FORM_CONFIG: DEFAULT_FORM_CONFIG,
     INDIA_DISTRICTS_BY_STATE: INDIA_DISTRICTS_BY_STATE,
@@ -1084,6 +1290,9 @@
     computeVisibility: computeVisibility,
     flattenFields: flattenFields,
     formatAnswer: formatAnswer,
-    fetchLiveFormConfig: fetchLiveFormConfig
+    fetchLiveFormConfig: fetchLiveFormConfig,
+    buildA4Sections: buildA4Sections,
+    buildA4SlipHtml: buildA4SlipHtml,
+    getA4StandalonePrintCss: getA4StandalonePrintCss
   };
 })(window);
