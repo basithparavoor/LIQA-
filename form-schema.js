@@ -189,6 +189,10 @@
       privacyText: 'Your information will be stored securely for administrative coordination.',
       footerText: 'THAIBA GARDEN GROUP OF INSTITUTIONS • REGISTRATION PORTAL'
     },
+    closing: {
+      endAt: '',
+      closedMessage: "Registration for Liqa' Programme is now closed. Thank you for your interest."
+    },
     sections: [
       {
         id: 'sec_personal',
@@ -630,6 +634,12 @@
       footerText: String(b.footerText != null ? b.footerText : base.branding.footerText)
     };
 
+    const cl = raw.closing && typeof raw.closing === 'object' ? raw.closing : {};
+    const closing = {
+      endAt: cl.endAt ? String(cl.endAt) : '',
+      closedMessage: String(cl.closedMessage != null && cl.closedMessage !== '' ? cl.closedMessage : base.closing.closedMessage)
+    };
+
     const sections = Array.isArray(raw.sections) && raw.sections.length
       ? raw.sections.map(function (sec, sIdx) {
           const s = sec && typeof sec === 'object' ? sec : {};
@@ -648,8 +658,17 @@
     return {
       version: 3,
       branding: branding,
+      closing: closing,
       sections: sections
     };
+  }
+
+  function isRegistrationClosed(config) {
+    const endAt = config && config.closing && config.closing.endAt;
+    if (!endAt) return false;
+    const ms = Date.parse(endAt);
+    if (!Number.isFinite(ms)) return false;
+    return Date.now() >= ms;
   }
 
   function getDependentOptions(field, parentValue) {
@@ -790,6 +809,7 @@
     clone: clone,
     uid: uid,
     normalizeConfig: normalizeConfig,
+    isRegistrationClosed: isRegistrationClosed,
     getDependentOptions: getDependentOptions,
     evaluateCondition: evaluateCondition,
     computeVisibility: computeVisibility,

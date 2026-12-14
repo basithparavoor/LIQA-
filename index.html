@@ -38,6 +38,27 @@
       <p id="privacyText" class="privacy">Your information will be stored securely for administrative coordination.</p>
     </form>
 
+    <section id="submittedView" class="panel statePanelCard hidden" aria-live="polite">
+      <div class="stateBadge successBadge">&#10003;</div>
+      <h2 class="stateHeading">Registration Submitted</h2>
+      <p id="submittedMsg" class="stateMessage">Registration submitted successfully. Thank you.</p>
+      <p id="submittedMeta" class="stateSubMeta"></p>
+      <div class="stateActions">
+        <button id="toggleDetailsBtn" class="btn btnPrimary" type="button">View Submitted Details</button>
+        <button id="printSummaryBtn" class="btn" type="button">Print / Save</button>
+      </div>
+      <div id="submittedDetailsWrap" class="submittedDetailsWrap hidden">
+        <div id="submittedDetailsList" class="detailList"></div>
+      </div>
+    </section>
+
+    <section id="closedView" class="panel statePanelCard hidden" aria-live="polite">
+      <div class="stateBadge closedBadge">&#9200;</div>
+      <h2 class="stateHeading">Registration Closed</h2>
+      <p id="closedMsg" class="stateMessage">Registration is now closed. Thank you for your interest.</p>
+      <p id="closedMeta" class="stateSubMeta"></p>
+    </section>
+
     <footer id="footerText">THAIBA GARDEN GROUP OF INSTITUTIONS &bull; REGISTRATION PORTAL</footer>
   </main>
 
@@ -64,6 +85,18 @@
       const submitBtnLabel = document.getElementById('submitBtnLabel');
       const privacyEl = document.getElementById('privacyText');
       const footerEl = document.getElementById('footerText');
+      const submittedView = document.getElementById('submittedView');
+      const submittedMsg = document.getElementById('submittedMsg');
+      const submittedMeta = document.getElementById('submittedMeta');
+      const toggleDetailsBtn = document.getElementById('toggleDetailsBtn');
+      const printSummaryBtn = document.getElementById('printSummaryBtn');
+      const submittedDetailsWrap = document.getElementById('submittedDetailsWrap');
+      const submittedDetailsList = document.getElementById('submittedDetailsList');
+      const closedView = document.getElementById('closedView');
+      const closedMsg = document.getElementById('closedMsg');
+      const closedMeta = document.getElementById('closedMeta');
+
+      const SUBMISSION_STORAGE_KEY = 'thaiba_liqa_submission_v1';
 
       let activeConfig = TF.clone(TF.DEFAULT_FORM_CONFIG);
       let values = {};
@@ -622,15 +655,38 @@
         submitBtnLabel.textContent = 'SUBMITTING\u2026';
 
         try {
+          const latestCfg = await TF.fetchLiveFormConfig(client);
+          if (TF.isRegistrationClosed(latestCfg)) {
+            showClosedView(latestCfg);
+            return;
+          }
+
           const result = await client.from('registrations').insert(payload);
           if (result.error) {
+            if (String(result.error.code || '') === '42501') {
+              const refreshed = await TF.fetchLiveFormConfig(client);
+              if (TF.isRegistrationClosed(refreshed)) {
+                showClosedView(refreshed);
+                return;
+              }
+            }
             showMessage('Submission failed: ' + result.error.message, false);
           } else {
-            showMessage(activeConfig.branding.successMessage || 'Registration submitted successfully. Thank you.', true);
-            values = initDefaultValues(activeConfig);
-            fieldDomMap.forEach(function (entry) { entry.syncValue(); });
-            syncVisibilityAndProgress();
-            statusMsg.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            const items = order.map(function (fid) {
+              return {
+                label: labels[fid] || fid,
+                value: TF.formatAnswer(answers[fid])
+              };
+            }).filter(function (it) { return it.value !== ''; });
+
+            const snapshot = {
+              submittedAt: new Date().toISOString(),
+              formTitle: activeConfig.branding.title,
+              successMessage: activeConfig.branding.successMessage || 'Registration submitted successfully. Thank you.',
+              items: items
+            };
+            saveSubmissionSnapshot(snapshot);
+            showSubmittedView(snapshot);
           }
         } catch (err) {
           showMessage('Submission failed: ' + (err && err.message ? err.message : 'Network error'), false);
@@ -640,7 +696,92 @@
         }
       });
 
+      function loadSubmissionSnapshot() {
+        try {
+          const raw = window.localStorage.getItem(SUBMISSION_STORAGE_KEY);
+          if (!raw) return null;
+          const parsed = JSON.parse(raw);
+          return parsed && Array.isArray(parsed.items) ? parsed : null;
+        } catch (_e) {
+          return null;
+        }
+      }
+
+      function saveSubmissionSnapshot(snapshot) {
+        try {
+          window.localStorage.setItem(SUBMISSION_STORAGE_KEY, JSON.stringify(snapshot));
+        } catch (_e) {}
+      }
+
+      function renderSubmittedDetails(snapshot) {
+        submittedDetailsList.innerHTML = '';
+        (snapshot.items || []).forEach(function (it) {
+          const card = document.createElement('div');
+          card.className = 'detailItem';
+          const lbl = document.createElement('label');
+          lbl.textContent = it.label;
+          const val = document.createElement('div');
+          val.textContent = it.value;
+          card.appendChild(lbl);
+          card.appendChild(val);
+          submittedDetailsList.appendChild(card);
+        });
+      }
+
+      function showSubmittedView(snapshot) {
+        form.classList.add('hidden');
+        progressWrap.classList.add('hidden');
+        closedView.classList.add('hidden');
+        submittedView.classList.remove('hidden');
+
+        submittedMsg.textContent = snapshot.successMessage || activeConfig.branding.successMessage || 'Registration submitted successfully. Thank you.';
+        submittedMeta.textContent = snapshot.submittedAt
+          ? ('Submitted on ' + new Date(snapshot.submittedAt).toLocaleString())
+          : '';
+        renderSubmittedDetails(snapshot);
+        submittedDetailsWrap.classList.add('hidden');
+        toggleDetailsBtn.textContent = 'View Submitted Details';
+      }
+
+      function showClosedView(cfg) {
+        form.classList.add('hidden');
+        progressWrap.classList.add('hidden');
+        submittedView.classList.add('hidden');
+        closedView.classList.remove('hidden');
+
+        const closing = (cfg && cfg.closing) ? cfg.closing : {};
+        closedMsg.textContent = closing.closedMessage || "Registration is now closed. Thank you for your interest.";
+        if (closing.endAt) {
+          const d = new Date(closing.endAt);
+          closedMeta.textContent = Number.isFinite(d.getTime()) ? ('Closed on ' + d.toLocaleString()) : '';
+        } else {
+          closedMeta.textContent = '';
+        }
+      }
+
+      toggleDetailsBtn.addEventListener('click', function () {
+        const isHidden = submittedDetailsWrap.classList.toggle('hidden');
+        toggleDetailsBtn.textContent = isHidden ? 'View Submitted Details' : 'Hide Submitted Details';
+      });
+
+      printSummaryBtn.addEventListener('click', function () {
+        submittedDetailsWrap.classList.remove('hidden');
+        toggleDetailsBtn.textContent = 'Hide Submitted Details';
+        window.print();
+      });
+
       TF.fetchLiveFormConfig(client).then(function (cfg) {
+        activeConfig = cfg;
+        applyBranding(cfg.branding);
+        const saved = loadSubmissionSnapshot();
+        if (saved) {
+          showSubmittedView(saved);
+          return;
+        }
+        if (TF.isRegistrationClosed(cfg)) {
+          showClosedView(cfg);
+          return;
+        }
         renderForm(cfg);
       });
     })();

@@ -113,6 +113,28 @@
           </div>
 
           <div class="builderCard">
+            <h2>Registration End Time &amp; Message</h2>
+            <div id="closingStatusTag" class="closingStatusTag open">Open (no end time set)</div>
+            <div class="grid" style="grid-template-columns: 1fr 1fr; gap: 10px;">
+              <label class="field">
+                <span class="fieldLabel">End Date</span>
+                <input id="cEndDate" type="date" placeholder="Select date" />
+              </label>
+              <label class="field">
+                <span class="fieldLabel">End Time</span>
+                <input id="cEndTime" type="time" placeholder="Select time" />
+              </label>
+            </div>
+            <div style="margin-bottom: 12px;">
+              <button id="cClearEndBtn" class="btn btnSm" type="button">Clear End Time (Keep Open)</button>
+            </div>
+            <label class="field">
+              <span class="fieldLabel">Closed / End Message</span>
+              <textarea id="cClosedMessage" rows="3" placeholder="Message shown after registration closes"></textarea>
+            </label>
+          </div>
+
+          <div class="builderCard">
             <h2>Branding &amp; Form Copy</h2>
             <label class="field">
               <span class="fieldLabel">Brandmark letter(s)</span>
@@ -255,6 +277,11 @@
 
       const builderMsg = document.getElementById('builderMsg');
       const sectionOutline = document.getElementById('sectionOutline');
+      const closingStatusTag = document.getElementById('closingStatusTag');
+      const cEndDate = document.getElementById('cEndDate');
+      const cEndTime = document.getElementById('cEndTime');
+      const cClearEndBtn = document.getElementById('cClearEndBtn');
+      const cClosedMessage = document.getElementById('cClosedMessage');
       const bBrandmark = document.getElementById('bBrandmark');
       const bEyebrow = document.getElementById('bEyebrow');
       const bTitle = document.getElementById('bTitle');
@@ -751,7 +778,78 @@
 
       /* ---------- FORM CUSTOMIZER / BUILDER ---------- */
 
+      function syncClosingStatusTag() {
+        const endAt = draftConfig.closing && draftConfig.closing.endAt;
+        if (!endAt) {
+          closingStatusTag.className = 'closingStatusTag open';
+          closingStatusTag.textContent = 'Open (no end time set)';
+          return;
+        }
+        const d = new Date(endAt);
+        if (!Number.isFinite(d.getTime())) {
+          closingStatusTag.className = 'closingStatusTag open';
+          closingStatusTag.textContent = 'Open (no end time set)';
+          return;
+        }
+        const closed = TF.isRegistrationClosed(draftConfig);
+        closingStatusTag.className = 'closingStatusTag ' + (closed ? 'closed' : 'open');
+        closingStatusTag.textContent = (closed ? 'Closed since ' : 'Closes on ') + d.toLocaleString();
+      }
+
+      function bindClosingInputs() {
+        if (!draftConfig.closing) {
+          draftConfig.closing = { endAt: '', closedMessage: "Registration for Liqa' Programme is now closed. Thank you for your interest." };
+        }
+        const endAt = draftConfig.closing.endAt || '';
+        if (endAt) {
+          const d = new Date(endAt);
+          if (Number.isFinite(d.getTime())) {
+            cEndDate.value = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+            cEndTime.value = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+          } else {
+            cEndDate.value = '';
+            cEndTime.value = '';
+          }
+        } else {
+          cEndDate.value = '';
+          cEndTime.value = '';
+        }
+
+        cClosedMessage.value = draftConfig.closing.closedMessage || '';
+
+        function updateEndAtFromInputs() {
+          const dv = cEndDate.value.trim();
+          const tv = cEndTime.value.trim() || '23:59';
+          if (!dv) {
+            draftConfig.closing.endAt = '';
+          } else {
+            if (!cEndTime.value.trim()) cEndTime.value = '23:59';
+            const dt = new Date(dv + 'T' + tv);
+            draftConfig.closing.endAt = Number.isFinite(dt.getTime()) ? dt.toISOString() : '';
+          }
+          syncClosingStatusTag();
+          markDirty(true);
+        }
+
+        cEndDate.onchange = updateEndAtFromInputs;
+        cEndTime.onchange = updateEndAtFromInputs;
+        cClosedMessage.oninput = function () {
+          draftConfig.closing.closedMessage = cClosedMessage.value;
+          markDirty(true);
+        };
+        cClearEndBtn.onclick = function () {
+          cEndDate.value = '';
+          cEndTime.value = '';
+          draftConfig.closing.endAt = '';
+          syncClosingStatusTag();
+          markDirty(true);
+        };
+
+        syncClosingStatusTag();
+      }
+
       function bindBrandingInputs() {
+        bindClosingInputs();
         const map = [
           [bBrandmark, 'brandmark'],
           [bEyebrow, 'eyebrow'],

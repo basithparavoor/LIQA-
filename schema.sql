@@ -78,11 +78,20 @@ grant usage on schema public to anon, authenticated;
 grant insert on table public.registrations to anon, authenticated;
 grant select, update, delete on table public.registrations to authenticated;
 
--- Public users can submit registrations, but cannot read or change records.
+-- Public users can submit registrations only while registration is open (no endAt or now() <= endAt).
 drop policy if exists "Public can submit registrations" on public.registrations;
 create policy "Public can submit registrations"
   on public.registrations for insert to anon, authenticated
-  with check (true);
+  with check (
+    coalesce(
+      (
+        select nullif(fc.config -> 'closing' ->> 'endAt', '')::timestamptz >= now()
+        from public.form_configs fc
+        where fc.id = 'default'
+      ),
+      true
+    )
+  );
 
 -- Only users whose app_metadata.role is set to 'admin' can view/manage records.
 drop policy if exists "Admins can view registrations" on public.registrations;
