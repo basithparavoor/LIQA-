@@ -501,6 +501,10 @@ language plpgsql
 security definer
 set search_path = public
 as $$
+declare
+  v_is_editing boolean := coalesce((p_meta ->> 'isEditing')::boolean, false);
+  v_edit_reg_id text := nullif(trim(coalesce(p_meta ->> 'editRegistrationId', '')), '');
+  v_edit_ref text := nullif(trim(coalesce(p_meta ->> 'editRefCode', '')), '');
 begin
   if p_session_id is null or coalesce(length(trim(p_session_secret)), 0) < 8 then
     return;
@@ -513,6 +517,17 @@ begin
       (is_online = false and last_active_at < now() - interval '20 minutes')
       or last_active_at < now() - interval '60 minutes'
     );
+
+  -- Prevent duplicate live drafts when the same registration is edited across tabs/devices
+  if v_is_editing and (v_edit_reg_id is not null or v_edit_ref is not null) then
+    delete from public.live_form_drafts
+    where session_id <> p_session_id
+      and coalesce((meta ->> 'isEditing')::boolean, false) = true
+      and (
+        (v_edit_reg_id is not null and nullif(trim(coalesce(meta ->> 'editRegistrationId', '')), '') = v_edit_reg_id)
+        or (v_edit_ref is not null and nullif(trim(coalesce(meta ->> 'editRefCode', '')), '') = v_edit_ref)
+      );
+  end if;
 
   insert into public.live_form_drafts (
     session_id, session_secret, started_at, last_active_at, is_online,
@@ -556,6 +571,10 @@ language plpgsql
 security definer
 set search_path = public
 as $$
+declare
+  v_is_editing boolean := false;
+  v_edit_reg_id text;
+  v_edit_ref text;
 begin
   if p_session_id is null or coalesce(length(trim(p_session_secret)), 0) < 8 then
     return;
@@ -568,9 +587,28 @@ begin
       (is_online = false and last_active_at < now() - interval '20 minutes')
       or last_active_at < now() - interval '60 minutes'
     );
+
+  select
+    coalesce((meta ->> 'isEditing')::boolean, false),
+    nullif(trim(coalesce(meta ->> 'editRegistrationId', '')), ''),
+    nullif(trim(coalesce(meta ->> 'editRefCode', '')), '')
+  into v_is_editing, v_edit_reg_id, v_edit_ref
+  from public.live_form_drafts
+  where session_id = p_session_id
+    and session_secret = p_session_secret;
+
   delete from public.live_form_drafts
   where session_id = p_session_id
     and session_secret = p_session_secret;
+
+  if v_is_editing and (v_edit_reg_id is not null or v_edit_ref is not null) then
+    delete from public.live_form_drafts
+    where coalesce((meta ->> 'isEditing')::boolean, false) = true
+      and (
+        (v_edit_reg_id is not null and nullif(trim(coalesce(meta ->> 'editRegistrationId', '')), '') = v_edit_reg_id)
+        or (v_edit_ref is not null and nullif(trim(coalesce(meta ->> 'editRefCode', '')), '') = v_edit_ref)
+      );
+  end if;
 end;
 $$;
 

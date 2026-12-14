@@ -184,7 +184,7 @@
           if (!editDraftIdentity) {
             const key = 'thaiba_liqa_edit_draft_' + selfEditToken.slice(0, 24);
             try {
-              const raw = window.sessionStorage.getItem(key);
+              const raw = window.localStorage.getItem(key) || window.sessionStorage.getItem(key);
               if (raw) {
                 const parsed = JSON.parse(raw);
                 if (parsed && parsed.sessionId && parsed.sessionSecret) {
@@ -198,9 +198,11 @@
                 sessionSecret: createSecretToken(),
                 storageKey: key
               };
-              try {
-                window.sessionStorage.setItem(key, JSON.stringify(editDraftIdentity));
-              } catch (_e) {}
+            }
+            try {
+              window.localStorage.setItem(key, JSON.stringify(editDraftIdentity));
+            } catch (_e) {
+              try { window.sessionStorage.setItem(key, JSON.stringify(editDraftIdentity)); } catch (_e2) {}
             }
           }
           return editDraftIdentity;
@@ -210,6 +212,7 @@
 
       function clearEditDraftStorage() {
         if (editDraftIdentity && editDraftIdentity.storageKey) {
+          try { window.localStorage.removeItem(editDraftIdentity.storageKey); } catch (_e) {}
           try { window.sessionStorage.removeItem(editDraftIdentity.storageKey); } catch (_e) {}
         }
       }

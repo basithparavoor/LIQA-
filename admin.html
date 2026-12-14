@@ -2941,8 +2941,30 @@
         return new Date(ts).toLocaleDateString();
       }
 
+      function getDeduplicatedLiveDrafts(list) {
+        const ordered = (list || []).slice().sort(function (a, b) {
+          const aLive = isDraftOnlineNow(a) ? 1 : 0;
+          const bLive = isDraftOnlineNow(b) ? 1 : 0;
+          if (aLive !== bLive) return bLive - aLive;
+          const tDiff = new Date(b.last_active_at || b.started_at).getTime() - new Date(a.last_active_at || a.started_at).getTime();
+          if (tDiff !== 0) return tDiff;
+          return Number(b.filled_count || 0) - Number(a.filled_count || 0);
+        });
+        const seenEditKeys = new Set();
+        return ordered.filter(function (d) {
+          if (d && d.meta && d.meta.isEditing) {
+            const editKey = String(d.meta.editRegistrationId || d.meta.editRefCode || '').trim();
+            if (editKey) {
+              if (seenEditKeys.has(editKey)) return false;
+              seenEditKeys.add(editKey);
+            }
+          }
+          return true;
+        });
+      }
+
       function updateLiveSyncBadge(flashMsg) {
-        const activeNowCount = liveDrafts.filter(isDraftOnlineNow).length;
+        const activeNowCount = getDeduplicatedLiveDrafts(liveDrafts).filter(isDraftOnlineNow).length;
         liveSyncPill.classList.toggle('offline', !realtimeConnected);
         if (flashMsg) {
           liveSyncText.textContent = flashMsg;
@@ -3126,12 +3148,7 @@
       }
 
       function renderLiveDrafts() {
-        const sorted = liveDrafts.slice().sort(function (a, b) {
-          const aLive = isDraftOnlineNow(a) ? 1 : 0;
-          const bLive = isDraftOnlineNow(b) ? 1 : 0;
-          if (aLive !== bLive) return bLive - aLive;
-          return new Date(b.last_active_at || b.started_at).getTime() - new Date(a.last_active_at || a.started_at).getTime();
-        });
+        const sorted = getDeduplicatedLiveDrafts(liveDrafts);
 
         const totalDrafts = sorted.length;
         const liveNowCount = sorted.filter(isDraftOnlineNow).length;
