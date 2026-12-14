@@ -179,6 +179,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="supabase-config.js"></script>
   <script src="form-schema.js"></script>
+  <script src="premium-pickers.js"></script>
   <script>
     (function () {
       const TF = window.ThaibaForm;
@@ -293,6 +294,7 @@
       }
 
       function closeModal() {
+        if (window.PremiumPickers) window.PremiumPickers.closeAll();
         modalBackdrop.classList.add('hidden');
         modalBody.innerHTML = '';
       }
@@ -368,6 +370,7 @@
           });
         }
         filterSelect.value = Array.from(filterSelect.options).some(function (o) { return o.value === prev; }) ? prev : '';
+        if (window.PremiumPickers) window.PremiumPickers.enhanceSelect(filterSelect);
       }
 
       function getFilteredRows() {
@@ -902,6 +905,7 @@
       }
 
       function renderBuilder() {
+        if (window.PremiumPickers) window.PremiumPickers.closeAll();
         bindBrandingInputs();
         sectionsBuilder.innerHTML = '';
 
@@ -1310,6 +1314,10 @@
           secCard.appendChild(createConditionEditor(sec, null));
           sectionsBuilder.appendChild(secCard);
         });
+
+        if (window.PremiumPickers) {
+          window.PremiumPickers.enhanceContainer(sectionsBuilder);
+        }
       }
 
       function openPreviewModal() {
@@ -1439,6 +1447,10 @@
             secEl.appendChild(grid);
             previewSectionsEl.appendChild(secEl);
           });
+
+          if (window.PremiumPickers) {
+            window.PremiumPickers.enhanceContainer(previewSectionsEl);
+          }
         }
 
         renderPreview();
