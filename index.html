@@ -617,8 +617,9 @@
 
           if (sec.description) {
             const p = document.createElement('p');
-            p.className = 'sectionDesc';
-            p.textContent = sec.description;
+            const isVenue = sec.description.toLowerCase().includes('venue:');
+            p.className = isVenue ? 'sectionVenuePill' : 'sectionDesc';
+            p.textContent = (isVenue ? '\u{1F4CD} ' : '') + sec.description;
             header.appendChild(p);
           }
 

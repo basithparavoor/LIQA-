@@ -5,7 +5,7 @@
     'department', 'institution', 'moral_unit', 'moral_division', 'designation', 'tgi_id',
     'attending_liqa', 'food_preference', 'with_family',
     'family_total', 'male_members', 'female_members', 'adult_members', 'child_members',
-    'arrival_date', 'arrival_time', 'departure_date', 'departure_time'
+    'at_main_campus', 'arrival_date', 'arrival_time', 'departure_date', 'departure_time'
   ]);
 
   const NUMBER_LEGACY_FIELDS = new Set([
@@ -676,12 +676,24 @@
       {
         id: 'sec_travel',
         title: 'Travel schedule',
-        description: '',
+        description: 'Programme Venue: THAIBA BAGHAIT CAMPUS',
         condition: {
           mode: 'all',
           rules: [{ fieldId: 'attending_liqa', operator: 'equals', value: 'YES' }]
         },
         fields: [
+          {
+            id: 'at_main_campus',
+            type: 'radio',
+            label: 'Are you at Main Campus (Thaiba Baghait Campus)?',
+            placeholder: '',
+            hint: 'Select YES if you are already staying/located at the main campus.',
+            required: true,
+            width: 'full',
+            defaultValue: 'NO',
+            options: ['NO', 'YES'],
+            condition: null
+          },
           {
             id: 'arrival_date',
             type: 'date',
@@ -691,7 +703,10 @@
             required: true,
             width: 'half',
             options: [],
-            condition: null
+            condition: {
+              mode: 'all',
+              rules: [{ fieldId: 'at_main_campus', operator: 'equals', value: 'NO' }]
+            }
           },
           {
             id: 'arrival_time',
@@ -702,7 +717,10 @@
             required: true,
             width: 'half',
             options: [],
-            condition: null
+            condition: {
+              mode: 'all',
+              rules: [{ fieldId: 'at_main_campus', operator: 'equals', value: 'NO' }]
+            }
           },
           {
             id: 'departure_date',
@@ -714,7 +732,10 @@
             width: 'half',
             minFromField: 'arrival_date',
             options: [],
-            condition: null
+            condition: {
+              mode: 'all',
+              rules: [{ fieldId: 'at_main_campus', operator: 'equals', value: 'NO' }]
+            }
           },
           {
             id: 'departure_time',
@@ -725,7 +746,10 @@
             required: true,
             width: 'half',
             options: [],
-            condition: null
+            condition: {
+              mode: 'all',
+              rules: [{ fieldId: 'at_main_campus', operator: 'equals', value: 'NO' }]
+            }
           }
         ]
       }

@@ -28,6 +28,7 @@ create table if not exists public.registrations (
   female_members integer default 0,
   adult_members integer default 0,
   child_members integer default 0,
+  at_main_campus text,
   arrival_date date,
   arrival_time time,
   departure_date date,
@@ -46,6 +47,7 @@ alter table public.registrations
   add column if not exists moral_unit text,
   add column if not exists moral_division text,
   add column if not exists tgi_id text,
+  add column if not exists at_main_campus text,
   add column if not exists attending_liqa text,
   add column if not exists answers jsonb not null default '{}'::jsonb,
   add column if not exists meta jsonb not null default '{}'::jsonb;

@@ -1012,6 +1012,7 @@
           const famF = getRowValue(r, 'female_members');
           const famA = getRowValue(r, 'adult_members');
           const famC = getRowValue(r, 'child_members');
+          const atMainCampus = getRowValue(r, 'at_main_campus').toUpperCase();
           const arrDate = getRowValue(r, 'arrival_date');
           const arrTime = getRowValue(r, 'arrival_time');
           const depDate = getRowValue(r, 'departure_date');
@@ -1130,6 +1131,11 @@
               ns.className = 'cellSecondary';
               ns.textContent = '—';
               tdSch.appendChild(ns);
+            } else if (atMainCampus === 'YES') {
+              const mc = document.createElement('span');
+              mc.className = 'statusPill yes';
+              mc.textContent = 'At Main Campus';
+              tdSch.appendChild(mc);
             } else {
               const sArr = document.createElement('div');
               sArr.className = 'cellSecondary';
@@ -2217,6 +2223,13 @@
             row.appendChild(num);
             row.appendChild(h2);
             head.appendChild(row);
+            if (sec.description) {
+              const dp = document.createElement('p');
+              const isVenue = sec.description.toLowerCase().includes('venue:');
+              dp.className = isVenue ? 'sectionVenuePill' : 'sectionDesc';
+              dp.textContent = (isVenue ? '\u{1F4CD} ' : '') + sec.description;
+              head.appendChild(dp);
+            }
             secEl.appendChild(head);
 
             const grid = document.createElement('div');
