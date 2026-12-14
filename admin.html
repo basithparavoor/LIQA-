@@ -229,6 +229,7 @@
         { value: 'number', label: 'Number' },
         { value: 'select', label: 'Dropdown (Select)' },
         { value: 'dependent_select', label: 'State-Linked District' },
+        { value: 'post_office', label: 'PIN-Detected Post Office' },
         { value: 'radio', label: 'Option Cards (Radio)' },
         { value: 'checkbox', label: 'Multi-select (Checkboxes)' },
         { value: 'date', label: 'Date' },
@@ -1715,7 +1716,44 @@
 
               wrap.appendChild(lblRow);
 
-              if (f.type === 'dependent_select') {
+              if (f.type === 'post_office') {
+                const pinVal = String(previewValues[f.pinLookupField || 'pin'] || '').trim();
+                const s = document.createElement('select');
+                const note = document.createElement('div');
+                note.className = 'pinStatusHint';
+                if (/^\d{6}$/.test(pinVal)) {
+                  s.innerHTML = '<option value="">Detecting post offices\u2026</option>';
+                  note.textContent = 'Looking up PIN ' + pinVal + '\u2026';
+                  TF.lookupPostOfficesByPin(pinVal).then(function (res) {
+                    if (res.status === 'ok' && res.offices.length) {
+                      s.innerHTML = '<option value="">Select post office</option>';
+                      res.offices.forEach(function (nm) {
+                        const o = document.createElement('option');
+                        o.value = nm;
+                        o.textContent = nm;
+                        s.appendChild(o);
+                      });
+                      s.disabled = false;
+                      if (res.offices.length === 1) {
+                        s.value = res.offices[0];
+                        previewValues[f.id] = res.offices[0];
+                      } else if (previewValues[f.id]) {
+                        s.value = previewValues[f.id];
+                      }
+                      note.textContent = res.offices.length + ' post office(s) found for ' + pinVal + '.';
+                    } else {
+                      note.textContent = 'PIN not found — enter manually in public form.';
+                    }
+                  });
+                } else {
+                  s.disabled = true;
+                  s.innerHTML = '<option value="">Enter 6-digit PIN first</option>';
+                  note.textContent = 'Enter a 6-digit PIN code first.';
+                }
+                s.addEventListener('change', function () { previewValues[f.id] = s.value; });
+                wrap.appendChild(s);
+                wrap.appendChild(note);
+              } else if (f.type === 'dependent_select') {
                 const pVal = f.parentFieldId ? (previewValues[f.parentFieldId] || '') : '';
                 const opts = TF.getDependentOptions(f, pVal);
                 if (pVal && opts.length === 0) {
@@ -1802,10 +1840,24 @@
                 const inp = document.createElement(f.type === 'textarea' ? 'textarea' : 'input');
                 if (f.type !== 'textarea') inp.type = ['number', 'date', 'time', 'email', 'tel'].includes(f.type) ? f.type : 'text';
                 inp.placeholder = f.placeholder || '';
+                if (f.readOnly) {
+                  inp.readOnly = true;
+                  inp.classList.add('isCalculated');
+                }
                 inp.value = previewValues[f.id] || '';
                 inp.addEventListener('input', function () {
                   previewValues[f.id] = inp.value;
+                  if (f.id === 'male_members' || f.id === 'female_members' || f.id === 'adult_members' || f.id === 'child_members') {
+                    const tot = TF.computeFamilyTotal(previewValues, f.id);
+                    previewValues['family_total'] = String(tot);
+                    const totalEl = previewSectionsEl.querySelector('[data-prev-id="family_total"]');
+                    if (totalEl) totalEl.value = String(tot);
+                  }
+                  if (f.id === 'pin' && /^\d{6}$/.test(inp.value.trim())) {
+                    renderPreview();
+                  }
                 });
+                inp.dataset.prevId = f.id;
                 wrap.appendChild(inp);
               }
 

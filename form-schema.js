@@ -1,7 +1,7 @@
 (function (global) {
   const LEGACY_FIELDS = new Set([
     'full_name', 'email', 'phone', 'whatsapp',
-    'place', 'district', 'state', 'pin',
+    'place', 'post_office', 'district', 'state', 'pin',
     'department', 'institution', 'designation',
     'attending_liqa', 'food_preference', 'with_family',
     'family_total', 'male_members', 'female_members', 'adult_members', 'child_members',
@@ -257,6 +257,32 @@
         condition: null,
         fields: [
           {
+            id: 'pin',
+            type: 'text',
+            label: 'PIN code',
+            placeholder: '6-digit PIN',
+            hint: 'Enter 6-digit PIN to auto-detect post offices.',
+            required: true,
+            width: 'half',
+            inputMode: 'numeric',
+            pattern: '[0-9]{6}',
+            maxLength: 6,
+            options: [],
+            condition: null
+          },
+          {
+            id: 'post_office',
+            type: 'post_office',
+            label: 'Post Office',
+            placeholder: 'Select post office',
+            hint: 'Auto-detected from PIN code.',
+            required: true,
+            width: 'half',
+            pinLookupField: 'pin',
+            options: [],
+            condition: null
+          },
+          {
             id: 'state',
             type: 'select',
             label: 'State',
@@ -292,21 +318,7 @@
             placeholder: 'Enter place / locality',
             hint: '',
             required: true,
-            width: 'half',
-            options: [],
-            condition: null
-          },
-          {
-            id: 'pin',
-            type: 'text',
-            label: 'PIN code',
-            placeholder: '6-digit PIN',
-            hint: '',
-            required: false,
-            width: 'half',
-            inputMode: 'numeric',
-            pattern: '[0-9]{6}',
-            maxLength: 6,
+            width: 'full',
             options: [],
             condition: null
           }
@@ -408,25 +420,6 @@
             }
           },
           {
-            id: 'family_total',
-            type: 'number',
-            label: 'Total members',
-            placeholder: 'Total accompanying members',
-            hint: 'Include all family members travelling with you.',
-            required: true,
-            width: 'half',
-            min: 1,
-            defaultValue: '1',
-            options: [],
-            condition: {
-              mode: 'all',
-              rules: [
-                { fieldId: 'attending_liqa', operator: 'equals', value: 'YES' },
-                { fieldId: 'with_family', operator: 'equals', value: 'YES' }
-              ]
-            }
-          },
-          {
             id: 'male_members',
             type: 'number',
             label: 'Male',
@@ -493,6 +486,27 @@
             width: 'half',
             min: 0,
             defaultValue: '0',
+            options: [],
+            condition: {
+              mode: 'all',
+              rules: [
+                { fieldId: 'attending_liqa', operator: 'equals', value: 'YES' },
+                { fieldId: 'with_family', operator: 'equals', value: 'YES' }
+              ]
+            }
+          },
+          {
+            id: 'family_total',
+            type: 'number',
+            label: 'Total members',
+            placeholder: '0',
+            hint: 'Auto-calculated from Male + Female / Adults + Children.',
+            required: true,
+            width: 'full',
+            min: 1,
+            defaultValue: '0',
+            readOnly: true,
+            autoSumPair: true,
             options: [],
             condition: {
               mode: 'all',
@@ -611,8 +625,11 @@
       inputMode: f.inputMode || '',
       minFromField: f.minFromField || '',
       parentFieldId: f.parentFieldId || '',
+      pinLookupField: f.pinLookupField || '',
       sameAsField: f.sameAsField || '',
       sameAsLabel: f.sameAsLabel || '',
+      readOnly: Boolean(f.readOnly),
+      autoSumPair: Boolean(f.autoSumPair),
       optionsMap: f.optionsMap && typeof f.optionsMap === 'object' ? clone(f.optionsMap) : null,
       options: options,
       condition: normalizeCondition(f.condition)
@@ -801,6 +818,60 @@
     }
   }
 
+  const pinCache = new Map();
+
+  async function lookupPostOfficesByPin(pin) {
+    const clean = String(pin || '').trim();
+    if (!/^\d{6}$/.test(clean)) return { status: 'invalid', offices: [], state: '', district: '' };
+    if (pinCache.has(clean)) return pinCache.get(clean);
+    try {
+      const res = await fetch('https://api.postalpincode.in/pincode/' + clean);
+      if (!res.ok) return { status: 'error', offices: [], state: '', district: '' };
+      const data = await res.json();
+      const entry = Array.isArray(data) ? data[0] : null;
+      if (!entry || entry.Status !== 'Success' || !Array.isArray(entry.PostOffice) || !entry.PostOffice.length) {
+        const notFound = { status: 'not_found', offices: [], state: '', district: '' };
+        pinCache.set(clean, notFound);
+        return notFound;
+      }
+      const seen = new Set();
+      const offices = [];
+      entry.PostOffice.forEach(function (po) {
+        if (po && po.Name && !seen.has(po.Name)) {
+          seen.add(po.Name);
+          offices.push(po.Name);
+        }
+      });
+      const first = entry.PostOffice[0] || {};
+      const out = {
+        status: 'ok',
+        offices: offices,
+        state: first.State ? String(first.State).toUpperCase() : '',
+        district: first.District ? String(first.District) : ''
+      };
+      pinCache.set(clean, out);
+      return out;
+    } catch (_err) {
+      return { status: 'error', offices: [], state: '', district: '' };
+    }
+  }
+
+  function computeFamilyTotal(values, changedId) {
+    const m = Math.max(0, Number(values.male_members || 0));
+    const f = Math.max(0, Number(values.female_members || 0));
+    const a = Math.max(0, Number(values.adult_members || 0));
+    const c = Math.max(0, Number(values.child_members || 0));
+    const genderSum = m + f;
+    const ageSum = a + c;
+
+    if (changedId === 'adult_members' || changedId === 'child_members') {
+      if (genderSum === 0 || ageSum === genderSum) return ageSum;
+      return Math.max(genderSum, ageSum);
+    }
+    if (genderSum > 0) return genderSum;
+    return ageSum;
+  }
+
   global.ThaibaForm = {
     DEFAULT_FORM_CONFIG: DEFAULT_FORM_CONFIG,
     INDIA_DISTRICTS_BY_STATE: INDIA_DISTRICTS_BY_STATE,
@@ -811,6 +882,8 @@
     normalizeConfig: normalizeConfig,
     isRegistrationClosed: isRegistrationClosed,
     getDependentOptions: getDependentOptions,
+    lookupPostOfficesByPin: lookupPostOfficesByPin,
+    computeFamilyTotal: computeFamilyTotal,
     evaluateCondition: evaluateCondition,
     computeVisibility: computeVisibility,
     flattenFields: flattenFields,

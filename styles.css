@@ -1397,3 +1397,18 @@ td small {
   background: var(--danger-bg);
   color: var(--danger);
 }
+
+
+.pinStatusHint {
+  font-size: 11.5px;
+  color: var(--muted);
+  margin-top: 5px;
+  padding-left: 4px;
+}
+
+.isCalculated {
+  background: #f4f9f6 !important;
+  color: var(--green-deep) !important;
+  font-weight: 700 !important;
+  border-color: #c6dcd0 !important;
+}

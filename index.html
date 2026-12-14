@@ -148,6 +148,167 @@
       function createFieldControl(field) {
         const id = field.id;
 
+        if (field.type === 'post_office') {
+          const wrap = document.createElement('div');
+          wrap.style.width = '100%';
+
+          const sel = document.createElement('select');
+          sel.name = id;
+
+          const fallbackInput = document.createElement('input');
+          fallbackInput.type = 'text';
+          fallbackInput.name = id + '_manual';
+          fallbackInput.placeholder = 'Enter post office name';
+          fallbackInput.className = 'hidden';
+
+          const statusNote = document.createElement('div');
+          statusNote.className = 'pinStatusHint';
+          statusNote.textContent = 'Enter a 6-digit PIN code first.';
+
+          let lastPin = '';
+          let manualMode = false;
+
+          function setManualMode(enable, noteText) {
+            manualMode = enable;
+            if (enable) {
+              sel.classList.add('hidden');
+              if (sel._festosTrigger && sel._festosTrigger.parentNode) {
+                sel._festosTrigger.parentNode.classList.add('hidden');
+              }
+              fallbackInput.classList.remove('hidden');
+            } else {
+              fallbackInput.classList.add('hidden');
+              sel.classList.remove('hidden');
+              if (sel._festosTrigger && sel._festosTrigger.parentNode) {
+                sel._festosTrigger.parentNode.classList.remove('hidden');
+              }
+            }
+            if (noteText !== undefined) statusNote.textContent = noteText;
+          }
+
+          async function refreshPostOffices() {
+            const pinId = field.pinLookupField || 'pin';
+            const pinVal = String(values[pinId] || '').trim();
+            if (pinVal === lastPin) return;
+            lastPin = pinVal;
+            values[id] = '';
+            fallbackInput.value = '';
+
+            if (!/^\d{6}$/.test(pinVal)) {
+              setManualMode(false, pinVal ? 'Enter all 6 digits of PIN code.' : 'Enter a 6-digit PIN code first.');
+              sel.innerHTML = '<option value="">Enter 6-digit PIN first</option>';
+              sel.value = '';
+              syncVisibilityAndProgress();
+              return;
+            }
+
+            setManualMode(false, 'Detecting post offices for ' + pinVal + '\u2026');
+            sel.innerHTML = '<option value="">Detecting post offices\u2026</option>';
+            sel.value = '';
+            syncVisibilityAndProgress();
+
+            const res = await TF.lookupPostOfficesByPin(pinVal);
+            if (String(values[pinId] || '').trim() !== pinVal) return;
+
+            if (res.status === 'ok' && res.offices.length > 0) {
+              setManualMode(false, res.offices.length + ' post office(s) found for ' + pinVal + '.');
+              sel.innerHTML = '';
+              const blank = document.createElement('option');
+              blank.value = '';
+              blank.textContent = field.placeholder || 'Select post office';
+              sel.appendChild(blank);
+
+              res.offices.forEach(function (name) {
+                const o = document.createElement('option');
+                o.value = name;
+                o.textContent = name;
+                sel.appendChild(o);
+              });
+
+              if (res.offices.length === 1) {
+                sel.value = res.offices[0];
+                values[id] = res.offices[0];
+              } else {
+                sel.value = '';
+              }
+
+              // Auto-fill State & District if currently blank
+              if (res.state && fieldDomMap.has('state') && !values['state']) {
+                const stEntry = fieldDomMap.get('state');
+                const stSel = stEntry.inputs[0];
+                const matchSt = Array.from(stSel.options).find(function (o) {
+                  return o.value.toUpperCase() === res.state.toUpperCase();
+                });
+                if (matchSt) {
+                  values['state'] = matchSt.value;
+                  stSel.value = matchSt.value;
+                  dependentUpdaters.forEach(function (fn) { fn(); });
+
+                  if (res.district && fieldDomMap.has('district') && !values['district']) {
+                    const distEntry = fieldDomMap.get('district');
+                    const distSel = distEntry.inputs[0];
+                    const matchDist = Array.from(distSel.options).find(function (o) {
+                      return o.value.toUpperCase() === res.district.toUpperCase();
+                    });
+                    if (matchDist) {
+                      values['district'] = matchDist.value;
+                      distSel.value = matchDist.value;
+                    }
+                  }
+                }
+              }
+
+              syncVisibilityAndProgress();
+            } else {
+              setManualMode(true, 'PIN ' + pinVal + ' not found automatically — enter post office manually.');
+              syncVisibilityAndProgress();
+            }
+          }
+
+          sel.addEventListener('change', function () {
+            if (!manualMode) {
+              values[id] = sel.value;
+              syncVisibilityAndProgress();
+            }
+          });
+
+          fallbackInput.addEventListener('input', function () {
+            if (manualMode) {
+              values[id] = fallbackInput.value;
+              syncVisibilityAndProgress();
+            }
+          });
+
+          wrap.appendChild(sel);
+          wrap.appendChild(fallbackInput);
+          wrap.appendChild(statusNote);
+          refreshPostOffices();
+          dependentUpdaters.push(refreshPostOffices);
+
+          return {
+            el: wrap,
+            inputs: [sel, fallbackInput],
+            syncDependentState: function (isVis) {
+              const pinVal = String(values[field.pinLookupField || 'pin'] || '').trim();
+              if (manualMode) {
+                sel.disabled = true;
+                sel.required = false;
+                fallbackInput.disabled = !isVis;
+                fallbackInput.required = isVis && field.required;
+              } else {
+                fallbackInput.disabled = true;
+                fallbackInput.required = false;
+                sel.disabled = !isVis || !/^\d{6}$/.test(pinVal) || sel.options.length <= 1;
+                sel.required = isVis && field.required;
+              }
+            },
+            syncValue: function () {
+              lastPin = '';
+              refreshPostOffices();
+            }
+          };
+        }
+
         if (field.type === 'dependent_select') {
           const wrap = document.createElement('div');
           wrap.style.width = '100%';
@@ -351,9 +512,23 @@
         if (field.maxLength) input.maxLength = field.maxLength;
         if (field.min !== undefined) input.min = String(field.min);
         if (field.max !== undefined) input.max = String(field.max);
+        if (field.readOnly) {
+          input.readOnly = true;
+          input.classList.add('isCalculated');
+        }
         input.value = values[id] || '';
         input.addEventListener('input', function () {
           values[id] = input.value;
+          if (id === 'male_members' || id === 'female_members' || id === 'adult_members' || id === 'child_members') {
+            if (fieldDomMap.has('family_total')) {
+              const total = TF.computeFamilyTotal(values, id);
+              values['family_total'] = String(total);
+              fieldDomMap.get('family_total').syncValue();
+            }
+          }
+          if (id === 'pin') {
+            dependentUpdaters.forEach(function (fn) { fn(); });
+          }
           sameAsWatchers.forEach(function (fn) { fn(id); });
           syncVisibilityAndProgress();
         });

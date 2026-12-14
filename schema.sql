@@ -10,6 +10,7 @@ create table if not exists public.registrations (
   phone text,
   whatsapp text,
   place text,
+  post_office text,
   district text,
   state text,
   pin text,
@@ -38,6 +39,7 @@ alter table public.registrations
   add column if not exists email text,
   add column if not exists phone text,
   add column if not exists whatsapp text,
+  add column if not exists post_office text,
   add column if not exists attending_liqa text,
   add column if not exists answers jsonb not null default '{}'::jsonb,
   add column if not exists meta jsonb not null default '{}'::jsonb;
