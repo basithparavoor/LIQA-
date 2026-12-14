@@ -169,9 +169,45 @@
       }
 
       let draftIdentity = getOrCreateDraftIdentity();
+      let editDraftIdentity = null;
+
+      function getActiveDraftIdentity() {
+        if (selfEditToken) {
+          if (!editDraftIdentity) {
+            const key = 'thaiba_liqa_edit_draft_' + selfEditToken.slice(0, 24);
+            try {
+              const raw = window.sessionStorage.getItem(key);
+              if (raw) {
+                const parsed = JSON.parse(raw);
+                if (parsed && parsed.sessionId && parsed.sessionSecret) {
+                  editDraftIdentity = parsed;
+                }
+              }
+            } catch (_e) {}
+            if (!editDraftIdentity) {
+              editDraftIdentity = {
+                sessionId: createUuidV4(),
+                sessionSecret: createSecretToken(),
+                storageKey: key
+              };
+              try {
+                window.sessionStorage.setItem(key, JSON.stringify(editDraftIdentity));
+              } catch (_e) {}
+            }
+          }
+          return editDraftIdentity;
+        }
+        return draftIdentity;
+      }
+
+      function clearEditDraftStorage() {
+        if (editDraftIdentity && editDraftIdentity.storageKey) {
+          try { window.sessionStorage.removeItem(editDraftIdentity.storageKey); } catch (_e) {}
+        }
+      }
 
       function saveLocalDraftState() {
-        if (!draftTrackingActive) return;
+        if (!draftTrackingActive || selfEditRecord) return;
         try {
           draftIdentity.answers = values;
           window.localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(draftIdentity));
@@ -222,10 +258,13 @@
           }
         });
 
-        const currentSection = lastFocusedSection || firstFilledSection || (filledCount > 0 ? 'In Progress' : 'Just Opened Form');
+        const ident = getActiveDraftIdentity();
+        const isEditing = Boolean(selfEditRecord);
+        const editRef = (selfEditRecord && selfEditRecord.meta && selfEditRecord.meta.refCode) ? selfEditRecord.meta.refCode : '';
+        const currentSection = lastFocusedSection || firstFilledSection || (isEditing ? 'Editing Registration' : (filledCount > 0 ? 'In Progress' : 'Just Opened Form'));
         return {
-          p_session_id: draftIdentity.sessionId,
-          p_session_secret: draftIdentity.sessionSecret,
+          p_session_id: ident.sessionId,
+          p_session_secret: ident.sessionSecret,
           p_is_online: isOnline !== false,
           p_full_name: visibleAnswers.full_name || '',
           p_email: visibleAnswers.email || '',
@@ -240,7 +279,10 @@
           p_answers: visibleAnswers,
           p_meta: {
             labels: labels,
-            formTitle: activeConfig.branding && activeConfig.branding.title ? activeConfig.branding.title : ''
+            formTitle: activeConfig.branding && activeConfig.branding.title ? activeConfig.branding.title : '',
+            isEditing: isEditing,
+            editRegistrationId: (selfEditRecord && selfEditRecord.id) ? selfEditRecord.id : null,
+            editRefCode: editRef
           }
         };
       }
@@ -254,7 +296,7 @@
       }
 
       function scheduleLiveDraftSync(fast) {
-        if (!draftTrackingActive || isRenderingForm || selfEditRecord) return;
+        if (!draftTrackingActive || isRenderingForm) return;
         saveLocalDraftState();
         if (draftSyncTimer) clearTimeout(draftSyncTimer);
         draftSyncTimer = setTimeout(function () {
@@ -974,9 +1016,7 @@
         }
         syncVisibilityAndProgress();
         isRenderingForm = false;
-        if (!selfEditRecord) {
-          startLiveDraftSession();
-        }
+        startLiveDraftSession();
       }
 
       function syncVisibilityAndProgress() {
@@ -1230,6 +1270,13 @@
                 items: items
               };
               if (loadSubmissionSnapshot()) saveSubmissionSnapshot(snapshot);
+              const editIdent = getActiveDraftIdentity();
+              stopLiveDraftSession();
+              clearEditDraftStorage();
+              client.rpc('complete_live_draft', {
+                p_session_id: editIdent.sessionId,
+                p_session_secret: editIdent.sessionSecret
+              }).then(function () {}, function () {});
               showSubmittedView(snapshot);
             }
             return;
