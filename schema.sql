@@ -37,7 +37,10 @@ create table if not exists public.registrations (
   meta jsonb not null default '{}'::jsonb,
   edit_token text,
   edit_enabled boolean not null default false,
-  edited_at timestamptz
+  edited_at timestamptz,
+  checked_in boolean not null default false,
+  checked_in_at timestamptz,
+  checked_in_by text
 );
 
 -- If upgrading from an older schema, relax rigid legacy constraints so customized forms work freely.
@@ -56,7 +59,10 @@ alter table public.registrations
   add column if not exists meta jsonb not null default '{}'::jsonb,
   add column if not exists edit_token text,
   add column if not exists edit_enabled boolean not null default false,
-  add column if not exists edited_at timestamptz;
+  add column if not exists edited_at timestamptz,
+  add column if not exists checked_in boolean not null default false,
+  add column if not exists checked_in_at timestamptz,
+  add column if not exists checked_in_by text;
 
 alter table public.registrations
   alter column place drop not null,
@@ -440,6 +446,14 @@ begin
     return;
   end if;
 
+  -- Auto-prune 0-field offline/abandoned browsing sessions older than 20 minutes
+  delete from public.live_form_drafts
+  where filled_count = 0
+    and (
+      (is_online = false and last_active_at < now() - interval '20 minutes')
+      or last_active_at < now() - interval '60 minutes'
+    );
+
   insert into public.live_form_drafts (
     session_id, session_secret, started_at, last_active_at, is_online,
     full_name, email, phone, department, institution, attending_liqa,
@@ -486,6 +500,14 @@ begin
   if p_session_id is null or coalesce(length(trim(p_session_secret)), 0) < 8 then
     return;
   end if;
+
+  -- Auto-prune 0-field offline/abandoned browsing sessions older than 20 minutes
+  delete from public.live_form_drafts
+  where filled_count = 0
+    and (
+      (is_online = false and last_active_at < now() - interval '20 minutes')
+      or last_active_at < now() - interval '60 minutes'
+    );
   delete from public.live_form_drafts
   where session_id = p_session_id
     and session_secret = p_session_secret;

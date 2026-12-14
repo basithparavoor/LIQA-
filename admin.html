@@ -140,6 +140,7 @@
           <option value="arrival_asc">Sort: Arrival Date</option>
         </select>
         <button id="refreshBtn" class="btn" type="button">Refresh</button>
+        <button id="qrCheckInBtn" class="btn hidden" type="button">QR Check-In</button>
         <button id="copyEmailsBtn" class="btn" type="button" disabled>Copy Emails</button>
         <button id="csvBtn" class="btn btnPrimary" type="button" disabled>Export CSV</button>
       </div>
@@ -149,6 +150,7 @@
       <div id="bulkBar" class="bulkBar hidden">
         <span id="bulkBarCount" class="bulkBarCount">0 selected</span>
         <div class="actions">
+          <button id="bulkCheckInBtn" class="btn btnSm btnPrimary hidden" type="button">Check In Selected</button>
           <button id="bulkEditBtn" class="btn btnSm btnPrimary hidden" type="button">Edit Selected</button>
           <button id="bulkAllowEditBtn" class="btn btnSm btnPrimary hidden" type="button">Give Edit Link</button>
           <button id="bulkRevokeEditBtn" class="btn btnSm hidden" type="button">Disable Edit</button>
@@ -421,11 +423,13 @@
       const filterSelect = document.getElementById('filterSelect');
       const sortSelect = document.getElementById('sortSelect');
       const refreshBtn = document.getElementById('refreshBtn');
+      const qrCheckInBtn = document.getElementById('qrCheckInBtn');
       const copyEmailsBtn = document.getElementById('copyEmailsBtn');
       const csvBtn = document.getElementById('csvBtn');
       const dashMsg = document.getElementById('dashMsg');
       const bulkBar = document.getElementById('bulkBar');
       const bulkBarCount = document.getElementById('bulkBarCount');
+      const bulkCheckInBtn = document.getElementById('bulkCheckInBtn');
       const bulkEditBtn = document.getElementById('bulkEditBtn');
       const bulkAllowEditBtn = document.getElementById('bulkAllowEditBtn');
       const bulkRevokeEditBtn = document.getElementById('bulkRevokeEditBtn');
@@ -504,8 +508,9 @@
       let liveDrafts = [];
       let activeTab = 'reg';
       let currentRole = 'viewer';
+      let currentUserEmail = '';
       let quickFilter = 'all';
-      let draftFilterMode = 'all';
+      let draftFilterMode = 'with_data';
       let liveMonitorCollapsed = false;
       let tableViewMode = 'summary'; // 'summary' | 'full'
       let realtimeChannel = null;
@@ -513,6 +518,7 @@
       let liveUiTicker = null;
       let liveFallbackPoll = null;
       let openDraftModalSessionId = null;
+      let activeQrCleanup = null;
       const justArrivedRegIds = new Set();
       const expandedFieldIds = new Set();
       const selectedIds = new Set();
@@ -560,6 +566,10 @@
 
       function closeModal() {
         if (window.festosClosePickers) window.festosClosePickers();
+        if (activeQrCleanup) {
+          try { activeQrCleanup(); } catch (_e) {}
+          activeQrCleanup = null;
+        }
         openDraftModalSessionId = null;
         modalBackdrop.classList.add('hidden');
         modalBody.innerHTML = '';
@@ -676,6 +686,8 @@
         if (qf === 'with_family') return fam === 'YES' && att !== 'NO';
         if (qf === 'veg') return food === 'VEG' && att !== 'NO';
         if (qf === 'nonveg') return food === 'NON-VEG' && att !== 'NO';
+        if (qf === 'checked_in') return Boolean(r.checked_in);
+        if (qf === 'not_checked_in') return !r.checked_in && att !== 'NO';
         return true;
       }
 
@@ -694,7 +706,7 @@
             }
           }
           if (!q) return true;
-          const parts = [];
+          const parts = [r.id || '', (r.meta && r.meta.refCode) ? r.meta.refCode : ''];
           if (r.answers && typeof r.answers === 'object') {
             Object.values(r.answers).forEach(function (v) { parts.push(TF.formatAnswer(v)); });
           }
@@ -753,6 +765,13 @@
           leftInfo.appendChild(badge);
         }
 
+        if (row.checked_in) {
+          const chkBadge = document.createElement('span');
+          chkBadge.className = 'statusPill checkedin';
+          chkBadge.textContent = '\u2713 Checked In';
+          leftInfo.appendChild(chkBadge);
+        }
+
         const timeSpan = document.createElement('span');
         timeSpan.className = 'cellSecondary';
         timeSpan.textContent = 'Submitted ' + new Date(row.created_at).toLocaleString();
@@ -809,6 +828,17 @@
         acts.appendChild(prBtn);
 
         if (canEditPortal()) {
+          const ciBtn = document.createElement('button');
+          ciBtn.type = 'button';
+          ciBtn.className = 'btn btnSm' + (row.checked_in ? '' : ' btnPrimary');
+          ciBtn.textContent = row.checked_in ? 'Undo Check-In' : 'Check In';
+          ciBtn.addEventListener('click', function () {
+            toggleCheckIn([row], !row.checked_in).then(function (updated) {
+              if (updated && updated.length) openRowDetailModal(updated[0], listRef, curIdx);
+            });
+          });
+          acts.appendChild(ciBtn);
+
           const linkBtn = document.createElement('button');
           linkBtn.type = 'button';
           linkBtn.className = 'btn btnSm';
@@ -871,6 +901,28 @@
         bar.appendChild(leftInfo);
         bar.appendChild(acts);
         wrap.appendChild(bar);
+
+        const lifecycleStrip = document.createElement('div');
+        lifecycleStrip.className = 'lifecycleMetaRow';
+        const refVal = (row.meta && row.meta.refCode) ? row.meta.refCode : String(row.id || '').slice(0, 8).toUpperCase();
+        const tsParts = [
+          '<span><strong>Ref:</strong> ' + refVal + '</span>',
+          '<span><strong>Submitted:</strong> ' + new Date(row.created_at).toLocaleString() + '</span>'
+        ];
+        if (row.meta && row.meta.draftStartedAt) {
+          tsParts.push('<span><strong>Form Opened:</strong> ' + new Date(row.meta.draftStartedAt).toLocaleString() + '</span>');
+        }
+        if (row.edited_at) {
+          const who = (row.meta && row.meta.lastEditedByAdminEmail) ? (' by ' + row.meta.lastEditedByAdminEmail)
+            : ((row.meta && row.meta.lastEditedByRegistrantAt) ? ' by Registrant' : '');
+          tsParts.push('<span><strong>Edited:</strong> ' + new Date(row.edited_at).toLocaleString() + who + '</span>');
+        }
+        if (row.checked_in && row.checked_in_at) {
+          tsParts.push('<span><strong>Checked In:</strong> ' + new Date(row.checked_in_at).toLocaleString()
+            + (row.checked_in_by ? (' (' + row.checked_in_by + ')') : '') + '</span>');
+        }
+        lifecycleStrip.innerHTML = tsParts.join('');
+        wrap.appendChild(lifecycleStrip);
 
         // Grouped sections from liveConfig
         const renderedKeys = new Set();
@@ -953,10 +1005,363 @@
         const count = selectedIds.size;
         bulkBar.classList.toggle('hidden', count === 0);
         bulkBarCount.textContent = count + ' registration(s) selected';
+        bulkCheckInBtn.classList.toggle('hidden', !canEditPortal());
         bulkEditBtn.classList.toggle('hidden', !canEditPortal());
         bulkAllowEditBtn.classList.toggle('hidden', !canEditPortal());
         bulkRevokeEditBtn.classList.toggle('hidden', !canEditPortal());
         bulkDeleteBtn.classList.toggle('hidden', !canEditPortal());
+      }
+
+      async function toggleCheckIn(targetRows, checkInState) {
+        if (!canEditPortal() || !targetRows || !targetRows.length) return [];
+        setBanner(dashMsg, '');
+        const nowIso = new Date().toISOString();
+        const actor = currentUserEmail || currentRole || 'admin';
+        const updated = [];
+        try {
+          for (const r of targetRows) {
+            const payload = {
+              checked_in: Boolean(checkInState),
+              checked_in_at: checkInState ? nowIso : null,
+              checked_in_by: checkInState ? actor : null
+            };
+            const res = await client
+              .from('registrations')
+              .update(payload)
+              .eq('id', r.id)
+              .select('*')
+              .single();
+            if (res.error) throw new Error(res.error.message);
+            const idx = rows.findIndex(function (x) { return x.id === r.id; });
+            if (idx >= 0 && res.data) {
+              rows[idx] = res.data;
+              updated.push(res.data);
+            }
+          }
+          renderRegistrations();
+          setBanner(
+            dashMsg,
+            (checkInState ? 'Checked in ' : 'Removed check-in for ') + updated.length + ' registration(s).',
+            'success'
+          );
+          return updated;
+        } catch (err) {
+          setBanner(dashMsg, 'Check-in update failed: ' + err.message, 'error');
+          return [];
+        }
+      }
+
+      function findRowByQrOrQuery(rawQuery) {
+        const q = String(rawQuery || '').trim().toLowerCase();
+        if (!q) return null;
+        return rows.find(function (r) {
+          const ref = String((r.meta && r.meta.refCode) || '').trim().toLowerCase();
+          const id = String(r.id || '').trim().toLowerCase();
+          const phone = getRowValue(r, 'phone').trim().toLowerCase();
+          if (ref && (ref === q || q.includes(ref))) return true;
+          if (id && (id === q || id.slice(0, 8) === q || q.includes(id))) return true;
+          if (phone && phone === q) return true;
+          return false;
+        }) || rows.find(function (r) {
+          const name = getRowValue(r, 'full_name').trim().toLowerCase();
+          return name && name.includes(q);
+        }) || null;
+      }
+
+      function ensureJsQrLoaded() {
+        if (window.jsQR) return Promise.resolve(window.jsQR);
+        return new Promise(function (resolve, reject) {
+          const s = document.createElement('script');
+          s.src = 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js';
+          s.onload = function () { resolve(window.jsQR || null); };
+          s.onerror = function () { reject(new Error('QR decoder script failed to load.')); };
+          document.head.appendChild(s);
+        });
+      }
+
+      function openQrCheckInModal() {
+        if (!canEditPortal()) return;
+        const wrap = document.createElement('div');
+        wrap.className = 'qrScannerBox';
+
+        const intro = document.createElement('p');
+        intro.className = 'sub';
+        intro.style.margin = '0';
+        intro.textContent = 'Scan the QR code on a guest\u2019s A4 slip/receipt or enter their Ref Code (e.g. LIQA-XXXXXX), Phone, or Name.';
+
+        const lookupRow = document.createElement('form');
+        lookupRow.className = 'actions';
+        lookupRow.style.gap = '8px';
+
+        const codeInp = document.createElement('input');
+        codeInp.type = 'text';
+        codeInp.className = 'control';
+        codeInp.style.flex = '1 1 200px';
+        codeInp.placeholder = 'Enter Ref Code (LIQA-...), Phone, or Name';
+
+        const findBtn = document.createElement('button');
+        findBtn.type = 'submit';
+        findBtn.className = 'btn btnPrimary';
+        findBtn.textContent = 'Find Guest';
+
+        const camToggleBtn = document.createElement('button');
+        camToggleBtn.type = 'button';
+        camToggleBtn.className = 'btn';
+        camToggleBtn.textContent = 'Start Camera Scan';
+
+        lookupRow.appendChild(codeInp);
+        lookupRow.appendChild(findBtn);
+        lookupRow.appendChild(camToggleBtn);
+
+        const autoCheckLabel = document.createElement('label');
+        autoCheckLabel.style.display = 'inline-flex';
+        autoCheckLabel.style.alignItems = 'center';
+        autoCheckLabel.style.gap = '8px';
+        autoCheckLabel.style.fontSize = '13px';
+        autoCheckLabel.style.fontWeight = '600';
+        const autoCheckCb = document.createElement('input');
+        autoCheckCb.type = 'checkbox';
+        autoCheckCb.style.width = '16px';
+        autoCheckCb.style.height = '16px';
+        autoCheckCb.checked = true;
+        autoCheckLabel.appendChild(autoCheckCb);
+        autoCheckLabel.appendChild(document.createTextNode('Auto check-in immediately when QR is scanned'));
+
+        const camStatus = document.createElement('div');
+        camStatus.className = 'cellSecondary hidden';
+
+        const videoFrame = document.createElement('div');
+        videoFrame.className = 'qrVideoFrame hidden';
+        const video = document.createElement('video');
+        video.setAttribute('playsinline', 'true');
+        video.muted = true;
+        const reticle = document.createElement('div');
+        reticle.className = 'qrReticle';
+        videoFrame.appendChild(video);
+        videoFrame.appendChild(reticle);
+
+        const resultBox = document.createElement('div');
+        resultBox.className = 'hidden';
+
+        let camStream = null;
+        let scanLoopId = null;
+        let lastScannedValue = '';
+        let lastScannedAt = 0;
+
+        function stopCamera() {
+          if (scanLoopId) {
+            cancelAnimationFrame(scanLoopId);
+            scanLoopId = null;
+          }
+          if (camStream) {
+            camStream.getTracks().forEach(function (t) { t.stop(); });
+            camStream = null;
+          }
+          video.srcObject = null;
+          videoFrame.classList.add('hidden');
+          camToggleBtn.textContent = 'Start Camera Scan';
+        }
+        activeQrCleanup = stopCamera;
+
+        function renderGuestMatch(row, msgOverride, fromCamera) {
+          resultBox.innerHTML = '';
+          resultBox.classList.remove('hidden');
+
+          if (!row) {
+            resultBox.className = 'error';
+            resultBox.textContent = msgOverride || 'No registration matched that Ref Code / query.';
+            return;
+          }
+
+          resultBox.className = 'qrResultCard';
+          const name = getRowValue(row, 'full_name') || getRowValue(row, 'place') || 'Guest';
+          const ref = (row.meta && row.meta.refCode) ? row.meta.refCode : String(row.id || '').slice(0, 8).toUpperCase();
+          const dept = getRowValue(row, 'department');
+          const inst = getRowValue(row, 'institution') || getRowValue(row, 'moral_division') || getRowValue(row, 'moral_unit');
+          const att = getRowValue(row, 'attending_liqa').toUpperCase();
+          const fam = getRowValue(row, 'with_family').toUpperCase();
+          const famTot = getRowValue(row, 'family_total');
+          const food = getRowValue(row, 'food_preference');
+
+          const head = document.createElement('div');
+          head.style.display = 'flex';
+          head.style.justifyContent = 'space-between';
+          head.style.alignItems = 'center';
+          head.style.gap = '10px';
+          head.style.flexWrap = 'wrap';
+          head.style.marginBottom = '10px';
+
+          const hLeft = document.createElement('div');
+          const nm = document.createElement('div');
+          nm.className = 'cellPrimary';
+          nm.style.fontSize = '16px';
+          nm.textContent = name + ' (' + ref + ')';
+          const sub = document.createElement('div');
+          sub.className = 'cellSecondary';
+          sub.textContent = [dept, inst, getRowValue(row, 'phone')].filter(Boolean).join(' \u00b7 ');
+          hLeft.appendChild(nm);
+          hLeft.appendChild(sub);
+
+          const stPill = document.createElement('span');
+          stPill.className = 'statusPill ' + (row.checked_in ? 'checkedin' : 'no');
+          stPill.textContent = row.checked_in ? '\u2713 CHECKED IN' : 'NOT CHECKED IN';
+
+          head.appendChild(hLeft);
+          head.appendChild(stPill);
+          resultBox.appendChild(head);
+
+          if (msgOverride) {
+            const note = document.createElement('p');
+            note.className = 'success';
+            note.style.marginBottom = '10px';
+            note.textContent = msgOverride;
+            resultBox.appendChild(note);
+          }
+
+          const meta = document.createElement('div');
+          meta.className = 'lifecycleMetaRow';
+          meta.innerHTML = [
+            '<span><strong>Attending:</strong> ' + (att || '\u2014') + '</span>',
+            '<span><strong>Meal:</strong> ' + (food || '\u2014') + '</span>',
+            '<span><strong>Party:</strong> ' + (fam === 'YES' ? ('Family (' + famTot + ')') : 'Individual') + '</span>',
+            '<span><strong>Submitted:</strong> ' + new Date(row.created_at).toLocaleString() + '</span>',
+            row.edited_at ? ('<span><strong>Edited:</strong> ' + new Date(row.edited_at).toLocaleString() + '</span>') : '',
+            (row.checked_in && row.checked_in_at) ? ('<span><strong>Checked In:</strong> ' + new Date(row.checked_in_at).toLocaleString() + '</span>') : ''
+          ].filter(Boolean).join('');
+          resultBox.appendChild(meta);
+
+          const btns = document.createElement('div');
+          btns.className = 'rowActions';
+          const toggleBtn = document.createElement('button');
+          toggleBtn.type = 'button';
+          toggleBtn.className = 'btn btnSm' + (row.checked_in ? '' : ' btnPrimary');
+          toggleBtn.textContent = row.checked_in ? 'Undo Check-In' : '\u2713 Confirm Check-In';
+          toggleBtn.addEventListener('click', function () {
+            toggleCheckIn([row], !row.checked_in).then(function (upd) {
+              if (upd && upd.length) {
+                renderGuestMatch(upd[0], upd[0].checked_in ? 'Checked in successfully!' : 'Check-in removed.');
+              }
+            });
+          });
+          btns.appendChild(toggleBtn);
+
+          const prBtn = document.createElement('button');
+          prBtn.type = 'button';
+          prBtn.className = 'btn btnSm';
+          prBtn.textContent = 'Print Slip';
+          prBtn.addEventListener('click', function () { printRegistrationSlips([row]); });
+          btns.appendChild(prBtn);
+
+          resultBox.appendChild(btns);
+
+          if (fromCamera && autoCheckCb.checked && !row.checked_in) {
+            toggleCheckIn([row], true).then(function (upd) {
+              if (upd && upd.length) {
+                renderGuestMatch(upd[0], 'QR Scanned & Checked In automatically!');
+              }
+            });
+          }
+        }
+
+        function handleScannedCode(rawText, fromCamera) {
+          const val = String(rawText || '').trim();
+          if (!val) return;
+          const now = Date.now();
+          if (fromCamera && val === lastScannedValue && (now - lastScannedAt) < 2500) return;
+          lastScannedValue = val;
+          lastScannedAt = now;
+          codeInp.value = val;
+          const match = findRowByQrOrQuery(val);
+          renderGuestMatch(match, match ? '' : ('No matching guest found for QR "' + val + '".'), fromCamera);
+        }
+
+        lookupRow.addEventListener('submit', function (e) {
+          e.preventDefault();
+          handleScannedCode(codeInp.value, false);
+        });
+
+        camToggleBtn.addEventListener('click', async function () {
+          if (camStream) {
+            stopCamera();
+            camStatus.classList.add('hidden');
+            return;
+          }
+          if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            camStatus.className = 'error';
+            camStatus.textContent = 'Camera access is not supported in this browser. Use the Ref Code box above.';
+            return;
+          }
+
+          camStatus.className = 'pinStatusHint';
+          camStatus.textContent = 'Starting camera\u2026';
+
+          try {
+            let nativeDetector = null;
+            if ('BarcodeDetector' in window) {
+              try {
+                nativeDetector = new window.BarcodeDetector({ formats: ['qr_code'] });
+              } catch (_e) { nativeDetector = null; }
+            }
+            const jsQrFn = nativeDetector ? null : await ensureJsQrLoaded();
+
+            camStream = await navigator.mediaDevices.getUserMedia({
+              video: { facingMode: { ideal: 'environment' } },
+              audio: false
+            });
+            video.srcObject = camStream;
+            await video.play();
+            videoFrame.classList.remove('hidden');
+            camToggleBtn.textContent = 'Stop Camera';
+            camStatus.className = 'pinStatusHint';
+            camStatus.textContent = 'Point the camera at the QR code on the registration slip.';
+
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d', { willReadFrequently: true });
+            let busy = false;
+
+            function scanTick() {
+              if (!camStream) return;
+              if (video.readyState >= 2 && !busy) {
+                busy = true;
+                if (nativeDetector) {
+                  nativeDetector.detect(video).then(function (codes) {
+                    if (codes && codes.length && codes[0].rawValue) {
+                      handleScannedCode(codes[0].rawValue, true);
+                    }
+                  }).catch(function () {}).finally(function () { busy = false; });
+                } else if (jsQrFn && video.videoWidth > 0 && video.videoHeight > 0) {
+                  canvas.width = video.videoWidth;
+                  canvas.height = video.videoHeight;
+                  ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+                  const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                  const code = jsQrFn(imgData.data, imgData.width, imgData.height);
+                  if (code && code.data) {
+                    handleScannedCode(code.data, true);
+                  }
+                  busy = false;
+                } else {
+                  busy = false;
+                }
+              }
+              scanLoopId = requestAnimationFrame(scanTick);
+            }
+            scanLoopId = requestAnimationFrame(scanTick);
+          } catch (err) {
+            stopCamera();
+            camStatus.className = 'error';
+            camStatus.textContent = 'Camera error: ' + (err && err.message ? err.message : 'Permission denied');
+          }
+        });
+
+        wrap.appendChild(intro);
+        wrap.appendChild(lookupRow);
+        wrap.appendChild(autoCheckLabel);
+        wrap.appendChild(camStatus);
+        wrap.appendChild(videoFrame);
+        wrap.appendChild(resultBox);
+
+        openModal('Campus QR Check-In', wrap);
+        setTimeout(function () { codeInp.focus(); }, 60);
       }
 
       function generateRegistrantEditToken() {
@@ -1439,12 +1844,16 @@
           e.preventDefault();
           setBanner(msgBox, '');
           const collected = collectEditStateAndPayload(row, editValues);
+          const nowIso = new Date().toISOString();
           const updatePayload = Object.assign({}, collected.legacyPayload, {
+            edited_at: nowIso,
             answers: collected.answers,
             meta: Object.assign({}, row.meta || {}, {
               formTitle: liveConfig.branding.title,
               labels: collected.labels,
-              order: collected.order
+              order: collected.order,
+              lastEditedByAdminAt: nowIso,
+              lastEditedByAdminEmail: currentUserEmail || currentRole
             })
           });
 
@@ -1588,7 +1997,9 @@
               formTitle: liveConfig.branding.title,
               labels: collected.labels,
               order: collected.order,
-              completedByAdmin: true
+              draftStartedAt: draft.started_at || null,
+              completedByAdmin: true,
+              completedByAdminEmail: currentUserEmail || currentRole
             }
           });
 
@@ -1737,14 +2148,20 @@
           applyBtn.textContent = 'Updating\u2026';
 
           try {
+            const nowIso = new Date().toISOString();
             for (const r of selected) {
               const nextAnswers = Object.assign({}, r.answers || {});
               nextAnswers[f.id] = cleanVal;
               const nextLabels = Object.assign({}, (r.meta && r.meta.labels) || {});
               nextLabels[f.id] = f.label;
               const payload = {
+                edited_at: nowIso,
                 answers: nextAnswers,
-                meta: Object.assign({}, r.meta || {}, { labels: nextLabels })
+                meta: Object.assign({}, r.meta || {}, {
+                  labels: nextLabels,
+                  lastEditedByAdminAt: nowIso,
+                  lastEditedByAdminEmail: currentUserEmail || currentRole
+                })
               };
               if (TF.LEGACY_FIELDS.has(f.id)) {
                 payload[f.id] = TF.NUMBER_LEGACY_FIELDS.has(f.id)
@@ -1835,6 +2252,8 @@
         const defs = [
           { id: 'all', label: 'All' },
           { id: 'attending_yes', label: "Coming to Liqa'" },
+          { id: 'checked_in', label: 'Checked In' },
+          { id: 'not_checked_in', label: 'Not Checked In' },
           { id: 'attending_no', label: 'Not Coming' },
           { id: 'with_family', label: 'With Family' },
           { id: 'veg', label: 'VEG' },
@@ -1892,12 +2311,13 @@
         });
 
         const baseAttending = attYes > 0 ? attYes : rows.filter(function (r) { return getRowValue(r, 'attending_liqa').toUpperCase() !== 'NO'; }).length;
+        const checkedInCount = rows.filter(function (r) { return Boolean(r.checked_in); }).length;
         const totalHeads = baseAttending + famHeads;
 
         statTotal.textContent = String(rows.length);
         statTodaySub.textContent = todayCount + ' submitted today' + (filtered.length !== rows.length ? (' · ' + filtered.length + ' shown') : '');
         statAttending.textContent = String(attYes);
-        statAttendingSub.textContent = attNo + ' not attending';
+        statAttendingSub.textContent = attNo + ' not attending · ' + checkedInCount + ' checked in';
         statHeadcount.textContent = String(totalHeads);
         statHeadcountSub.textContent = baseAttending + ' registrant(s) + ' + famHeads + ' family';
         statMeals.textContent = vegCount + ' / ' + nonVegCount;
@@ -2024,23 +2444,29 @@
             p1.textContent = fullName || email || phone || place || 'Untitled Entry';
             const s1 = document.createElement('div');
             s1.className = 'cellSecondary';
-            s1.textContent = [desig, new Date(r.created_at).toLocaleDateString()].filter(Boolean).join(' · ');
+            s1.textContent = [desig, 'Submitted: ' + new Date(r.created_at).toLocaleString()].filter(Boolean).join(' · ');
             tdReg.appendChild(p1);
             tdReg.appendChild(s1);
-            if (r.edit_enabled || r.edited_at) {
+            if (r.edited_at) {
+              const sEd = document.createElement('div');
+              sEd.className = 'cellSecondary';
+              sEd.textContent = 'Edited: ' + new Date(r.edited_at).toLocaleString();
+              tdReg.appendChild(sEd);
+            }
+            if (r.checked_in || r.edit_enabled) {
               const ebWrap = document.createElement('div');
               ebWrap.className = 'cellBadges';
+              if (r.checked_in) {
+                const cp = document.createElement('span');
+                cp.className = 'statusPill checkedin';
+                cp.textContent = '\u2713 Checked In' + (r.checked_in_at ? (' · ' + new Date(r.checked_in_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })) : '');
+                ebWrap.appendChild(cp);
+              }
               if (r.edit_enabled) {
                 const ep = document.createElement('span');
                 ep.className = 'statusPill yes';
                 ep.textContent = 'Edit Link Active';
                 ebWrap.appendChild(ep);
-              }
-              if (r.edited_at) {
-                const ep2 = document.createElement('span');
-                ep2.className = 'statusPill dept';
-                ep2.textContent = 'Edited';
-                ebWrap.appendChild(ep2);
               }
               tdReg.appendChild(ebWrap);
             }
@@ -2173,6 +2599,13 @@
           actWrap.appendChild(printBtn);
 
           if (canEditPortal()) {
+            const ciBtn = document.createElement('button');
+            ciBtn.type = 'button';
+            ciBtn.className = 'btn btnSm' + (r.checked_in ? '' : ' btnPrimary');
+            ciBtn.textContent = r.checked_in ? '\u2713 Checked In' : 'Check In';
+            ciBtn.addEventListener('click', function () { toggleCheckIn([r], !r.checked_in); });
+            actWrap.appendChild(ciBtn);
+
             const editBtn = document.createElement('button');
             editBtn.type = 'button';
             editBtn.className = 'btn btnSm';
@@ -2263,6 +2696,13 @@
           cAct.appendChild(mPrint);
 
           if (canEditPortal()) {
+            const mCi = document.createElement('button');
+            mCi.type = 'button';
+            mCi.className = 'btn btnSm' + (r.checked_in ? '' : ' btnPrimary');
+            mCi.textContent = r.checked_in ? '\u2713 Checked In' : 'Check In';
+            mCi.addEventListener('click', function () { toggleCheckIn([r], !r.checked_in); });
+            cAct.appendChild(mCi);
+
             const mEdit = document.createElement('button');
             mEdit.type = 'button';
             mEdit.className = 'btn btnSm';
@@ -2293,13 +2733,22 @@
         const filtered = Array.isArray(customList) ? customList : getFilteredRows();
         if (!filtered.length) return;
         const cols = getDisplayColumns();
-        const header = ['Submitted At'].concat(cols.map(function (c) { return c.label; }));
+        const header = ['Ref Code', 'Submitted At', 'Edited At', 'Checked In', 'Checked In At', 'Checked In By']
+          .concat(cols.map(function (c) { return c.label; }));
         const esc = function (val) {
           return '"' + String(val == null ? '' : val).replaceAll('"', '""') + '"';
         };
         const lines = [header.map(esc).join(',')].concat(
           filtered.map(function (r) {
-            const line = [new Date(r.created_at).toLocaleString()].concat(
+            const ref = (r.meta && r.meta.refCode) ? r.meta.refCode : String(r.id || '').slice(0, 8).toUpperCase();
+            const line = [
+              ref,
+              new Date(r.created_at).toLocaleString(),
+              r.edited_at ? new Date(r.edited_at).toLocaleString() : '',
+              r.checked_in ? 'YES' : 'NO',
+              r.checked_in_at ? new Date(r.checked_in_at).toLocaleString() : '',
+              r.checked_in_by || ''
+            ].concat(
               cols.map(function (c) { return getRowValue(r, c.id); })
             );
             return line.map(esc).join(',');
@@ -2424,6 +2873,15 @@
         bar.appendChild(leftInfo);
         bar.appendChild(acts);
         wrap.appendChild(bar);
+
+        const draftLifecycle = document.createElement('div');
+        draftLifecycle.className = 'lifecycleMetaRow';
+        const dTs = [];
+        if (d.started_at) dTs.push('<span><strong>Entered Form:</strong> ' + new Date(d.started_at).toLocaleString() + '</span>');
+        if (d.last_active_at) dTs.push('<span><strong>Last Updated:</strong> ' + new Date(d.last_active_at).toLocaleString() + '</span>');
+        if (d.meta && d.meta.editedByAdmin) dTs.push('<span><strong>Note:</strong> Edited by Admin</span>');
+        draftLifecycle.innerHTML = dTs.join('');
+        if (dTs.length) wrap.appendChild(draftLifecycle);
 
         const structured = TF.buildA4Sections(d, liveConfig);
         if (!structured.sections.length) {
@@ -4223,8 +4681,12 @@
         renderRegistrations();
       });
       refreshBtn.addEventListener('click', loadAllData);
+      qrCheckInBtn.addEventListener('click', openQrCheckInModal);
       copyEmailsBtn.addEventListener('click', openCollectedEmailsModal);
       csvBtn.addEventListener('click', function () { exportCsv(); });
+      bulkCheckInBtn.addEventListener('click', function () {
+        toggleCheckIn(getSelectedRows(), true);
+      });
       bulkEditBtn.addEventListener('click', openBulkEditModal);
       bulkAllowEditBtn.addEventListener('click', function () {
         setRegistrantEditAccess(getSelectedRows(), true);
@@ -4304,6 +4766,7 @@
         const user = session && session.user ? session.user : null;
         if (!user) {
           stopRealtimeSubscriptions();
+          currentUserEmail = '';
           loginView.classList.remove('hidden');
           dashView.classList.add('hidden');
           rows = [];
@@ -4314,6 +4777,7 @@
         const role = String((user.app_metadata && user.app_metadata.role) || '').toLowerCase();
         if (role !== 'admin' && role !== 'editor' && role !== 'viewer') {
           stopRealtimeSubscriptions();
+          currentUserEmail = '';
           loginView.classList.remove('hidden');
           dashView.classList.add('hidden');
           setBanner(loginMsg, 'Access denied: this account does not have portal privileges.', 'error');
@@ -4322,9 +4786,11 @@
         }
 
         currentRole = role;
+        currentUserEmail = user.email || '';
         currentRoleBadge.textContent = role.charAt(0).toUpperCase() + role.slice(1);
         currentRoleBadge.className = 'roleBadge ' + role;
 
+        qrCheckInBtn.classList.toggle('hidden', !canEditPortal());
         tabBuilderBtn.classList.toggle('hidden', !canEditPortal());
         tabAccessBtn.classList.toggle('hidden', !isPrimaryAdmin());
         switchTab('reg');

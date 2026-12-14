@@ -1153,6 +1153,290 @@
     };
   }
 
+  const QR_GF_EXP = new Uint8Array(512);
+  const QR_GF_LOG = new Uint8Array(256);
+  (function initQrGf() {
+    let x = 1;
+    for (let i = 0; i < 255; i += 1) {
+      QR_GF_EXP[i] = x;
+      QR_GF_LOG[x] = i;
+      x <<= 1;
+      if (x >= 256) x ^= 0x11d;
+    }
+    for (let i = 255; i < 512; i += 1) {
+      QR_GF_EXP[i] = QR_GF_EXP[i - 255];
+    }
+  })();
+
+  function qrPolyMul(p1, p2) {
+    const out = new Uint8Array(p1.length + p2.length - 1);
+    for (let i = 0; i < p1.length; i += 1) {
+      if (p1[i] === 0) continue;
+      for (let j = 0; j < p2.length; j += 1) {
+        if (p2[j] === 0) continue;
+        out[i + j] ^= QR_GF_EXP[QR_GF_LOG[p1[i]] + QR_GF_LOG[p2[j]]];
+      }
+    }
+    return out;
+  }
+
+  function qrRsCompute(data, ecLen) {
+    let gen = new Uint8Array([1]);
+    for (let i = 0; i < ecLen; i += 1) {
+      gen = qrPolyMul(gen, new Uint8Array([1, QR_GF_EXP[i]]));
+    }
+    const buf = new Uint8Array(data.length + ecLen);
+    buf.set(data, 0);
+    for (let i = 0; i < data.length; i += 1) {
+      const coef = buf[i];
+      if (coef === 0) continue;
+      const logCoef = QR_GF_LOG[coef];
+      for (let j = 0; j < gen.length; j += 1) {
+        if (gen[j] !== 0) {
+          buf[i + j] ^= QR_GF_EXP[QR_GF_LOG[gen[j]] + logCoef];
+        }
+      }
+    }
+    return buf.slice(data.length);
+  }
+
+  function qrBchFormatM(mask) {
+    // Error correction Level M uses format indicator bits 00
+    const d = mask & 7;
+    let rem = d << 10;
+    for (let i = 14; i >= 10; i -= 1) {
+      if ((rem >> i) & 1) rem ^= 0x537 << (i - 10);
+    }
+    return ((d << 10) | rem) ^ 0x5412;
+  }
+
+  function qrMaskBit(mask, r, c) {
+    switch (mask) {
+      case 0: return (r + c) % 2 === 0;
+      case 1: return r % 2 === 0;
+      case 2: return c % 3 === 0;
+      case 3: return (r + c) % 3 === 0;
+      case 4: return (Math.floor(r / 2) + Math.floor(c / 3)) % 2 === 0;
+      case 5: return ((r * c) % 2) + ((r * c) % 3) === 0;
+      case 6: return (((r * c) % 2) + ((r * c) % 3)) % 2 === 0;
+      default: return (((r + c) % 2) + ((r * c) % 3)) % 2 === 0;
+    }
+  }
+
+  function qrPenaltyScore(mat, size) {
+    let score = 0;
+    for (let r = 0; r < size; r += 1) {
+      let runR = 1;
+      let runC = 1;
+      for (let c = 1; c < size; c += 1) {
+        if (mat[r][c] === mat[r][c - 1]) runR += 1;
+        else { if (runR >= 5) score += 3 + (runR - 5); runR = 1; }
+        if (mat[c][r] === mat[c - 1][r]) runC += 1;
+        else { if (runC >= 5) score += 3 + (runC - 5); runC = 1; }
+      }
+      if (runR >= 5) score += 3 + (runR - 5);
+      if (runC >= 5) score += 3 + (runC - 5);
+    }
+    for (let r = 0; r < size - 1; r += 1) {
+      for (let c = 0; c < size - 1; c += 1) {
+        const v = mat[r][c];
+        if (v === mat[r][c + 1] && v === mat[r + 1][c] && v === mat[r + 1][c + 1]) score += 3;
+      }
+    }
+    let dark = 0;
+    for (let r = 0; r < size; r += 1) {
+      for (let c = 0; c < size; c += 1) {
+        if (mat[r][c]) dark += 1;
+      }
+    }
+    const pct = (dark * 100) / (size * size);
+    const k = Math.floor(Math.abs(pct - 50) / 5);
+    return score + k * 10;
+  }
+
+  function generateQrMatrix(text) {
+    const rawStr = String(text || 'THAIBA');
+    const utf8 = typeof TextEncoder !== 'undefined'
+      ? Array.from(new TextEncoder().encode(rawStr))
+      : Array.from(unescape(encodeURIComponent(rawStr)), function (ch) { return ch.charCodeAt(0) & 0xff; });
+    const bytes = utf8.slice(0, 42);
+
+    const specs = [
+      { ver: 1, dataCw: 16, ecCw: 10, align: null, rem: 0 },
+      { ver: 2, dataCw: 28, ecCw: 16, align: 18, rem: 7 },
+      { ver: 3, dataCw: 44, ecCw: 26, align: 22, rem: 7 }
+    ];
+    let spec = specs[specs.length - 1];
+    for (let i = 0; i < specs.length; i += 1) {
+      if (bytes.length + 2 <= specs[i].dataCw) {
+        spec = specs[i];
+        break;
+      }
+    }
+
+    const bits = [];
+    function pushBits(val, len) {
+      for (let i = len - 1; i >= 0; i -= 1) bits.push((val >> i) & 1);
+    }
+    pushBits(4, 4);
+    pushBits(bytes.length, 8);
+    bytes.forEach(function (b) { pushBits(b, 8); });
+    const maxBits = spec.dataCw * 8;
+    const termLen = Math.min(4, maxBits - bits.length);
+    if (termLen > 0) pushBits(0, termLen);
+    while (bits.length % 8 !== 0) bits.push(0);
+    let padByte = 0xec;
+    while (bits.length < maxBits) {
+      pushBits(padByte, 8);
+      padByte = padByte === 0xec ? 0x11 : 0xec;
+    }
+
+    const dataBytes = new Uint8Array(spec.dataCw);
+    for (let i = 0; i < spec.dataCw; i += 1) {
+      let b = 0;
+      for (let k = 0; k < 8; k += 1) b = (b << 1) | bits[i * 8 + k];
+      dataBytes[i] = b;
+    }
+    const ecBytes = qrRsCompute(dataBytes, spec.ecCw);
+    const fullBits = [];
+    dataBytes.forEach(function (b) {
+      for (let k = 7; k >= 0; k -= 1) fullBits.push((b >> k) & 1);
+    });
+    ecBytes.forEach(function (b) {
+      for (let k = 7; k >= 0; k -= 1) fullBits.push((b >> k) & 1);
+    });
+    for (let i = 0; i < spec.rem; i += 1) fullBits.push(0);
+
+    const size = spec.ver * 4 + 17;
+    const base = Array.from({ length: size }, function () { return new Array(size).fill(null); });
+    const isFunc = Array.from({ length: size }, function () { return new Array(size).fill(false); });
+
+    function setFunc(r, c, dark) {
+      if (r < 0 || c < 0 || r >= size || c >= size) return;
+      base[r][c] = Boolean(dark);
+      isFunc[r][c] = true;
+    }
+
+    function placeFinder(r0, c0) {
+      for (let dr = -1; dr <= 7; dr += 1) {
+        for (let dc = -1; dc <= 7; dc += 1) {
+          const r = r0 + dr;
+          const c = c0 + dc;
+          if (r < 0 || c < 0 || r >= size || c >= size) continue;
+          const inBox = dr >= 0 && dr <= 6 && dc >= 0 && dc <= 6;
+          const dark = inBox && (
+            dr === 0 || dr === 6 || dc === 0 || dc === 6
+            || (dr >= 2 && dr <= 4 && dc >= 2 && dc <= 4)
+          );
+          setFunc(r, c, dark);
+        }
+      }
+    }
+
+    placeFinder(0, 0);
+    placeFinder(0, size - 7);
+    placeFinder(size - 7, 0);
+
+    if (spec.align !== null) {
+      for (let dr = -2; dr <= 2; dr += 1) {
+        for (let dc = -2; dc <= 2; dc += 1) {
+          const dark = Math.abs(dr) === 2 || Math.abs(dc) === 2 || (dr === 0 && dc === 0);
+          setFunc(spec.align + dr, spec.align + dc, dark);
+        }
+      }
+    }
+
+    for (let i = 8; i <= size - 9; i += 1) {
+      setFunc(6, i, i % 2 === 0);
+      setFunc(i, 6, i % 2 === 0);
+    }
+    setFunc(size - 8, 8, true);
+
+    // Reserve format areas
+    for (let i = 0; i <= 8; i += 1) {
+      if (!isFunc[8][i]) setFunc(8, i, false);
+      if (!isFunc[i][8]) setFunc(i, 8, false);
+    }
+    for (let i = size - 8; i < size; i += 1) {
+      if (!isFunc[8][i]) setFunc(8, i, false);
+    }
+    for (let i = size - 7; i < size; i += 1) {
+      if (!isFunc[i][8]) setFunc(i, 8, false);
+    }
+
+    // Place data bits in zig-zag order
+    let bitIdx = 0;
+    let dir = -1;
+    for (let right = size - 1; right >= 1; right -= 2) {
+      if (right === 6) right = 5;
+      for (let step = 0; step < size; step += 1) {
+        const r = dir === -1 ? (size - 1 - step) : step;
+        for (let k = 0; k < 2; k += 1) {
+          const c = right - k;
+          if (!isFunc[r][c]) {
+            base[r][c] = bitIdx < fullBits.length ? Boolean(fullBits[bitIdx]) : false;
+            bitIdx += 1;
+          }
+        }
+      }
+      dir = -dir;
+    }
+
+    let bestMat = null;
+    let bestScore = Infinity;
+    for (let mask = 0; mask < 8; mask += 1) {
+      const m = base.map(function (row, r) {
+        return row.map(function (val, c) {
+          return isFunc[r][c] ? val : (qrMaskBit(mask, r, c) ? !val : val);
+        });
+      });
+
+      const fmt = qrBchFormatM(mask);
+      for (let i = 0; i < 15; i += 1) {
+        const bit = Boolean((fmt >> i) & 1);
+        // Copy 1 (bit 0 at (8,0) .. bit 14 at (0,8)? Wait: ISO 18004 format string bit 14 is top-left (8,0), bit 0 is (0,8))
+        const rev = Boolean((fmt >> (14 - i)) & 1);
+        if (i < 6) m[8][i] = rev;
+        else if (i === 6) m[8][7] = rev;
+        else if (i === 7) m[8][8] = rev;
+        else if (i === 8) m[7][8] = rev;
+        else m[14 - i][8] = rev;
+
+        // Copy 2 (bit 14 bottom-left (size-1,8) -> bit 8 (size-7,8); bit 7 top-right (8,size-8) -> bit 0 (8,size-1))
+        if (i < 7) m[size - 1 - i][8] = rev;
+        else m[8][size - 15 + i] = rev;
+      }
+
+      const sc = qrPenaltyScore(m, size);
+      if (sc < bestScore) {
+        bestScore = sc;
+        bestMat = m;
+      }
+    }
+
+    return bestMat;
+  }
+
+  function buildQrSvg(text, px) {
+    const mat = generateQrMatrix(text);
+    const n = mat.length;
+    const quiet = 2;
+    const vb = n + quiet * 2;
+    const sizeAttr = px || 56;
+    let pathD = '';
+    for (let r = 0; r < n; r += 1) {
+      for (let c = 0; c < n; c += 1) {
+        if (mat[r][c]) {
+          pathD += 'M' + (c + quiet) + ',' + (r + quiet) + 'h1v1h-1z';
+        }
+      }
+    }
+    return '<svg xmlns="http://www.w3.org/2000/svg" width="' + sizeAttr + '" height="' + sizeAttr + '" viewBox="0 0 ' + vb + ' ' + vb + '" shape-rendering="crispEdges" role="img" aria-label="QR Code for ' + escapeHtmlText(text) + '">'
+      + '<rect width="' + vb + '" height="' + vb + '" fill="#ffffff"/>'
+      + '<path d="' + pathD + '" fill="#272d32"/>'
+      + '</svg>';
+  }
+
   function buildA4SlipHtml(record, config, opts) {
     const cfg = config || DEFAULT_FORM_CONFIG;
     const o = opts || {};
@@ -1165,6 +1449,11 @@
         || (record && record.id ? String(record.id).slice(0, 8).toUpperCase() : 'CONFIRMED'));
     const submittedRaw = (record && (record.created_at || record.submittedAt || record.last_active_at || record.started_at)) || new Date().toISOString();
     const submittedStr = new Date(submittedRaw).toLocaleString();
+    const editedRaw = record && (record.edited_at || (record.meta && (record.meta.lastEditedByRegistrantAt || record.meta.lastEditedByAdminAt)));
+    const editedStr = editedRaw ? new Date(editedRaw).toLocaleString() : '';
+    const isCheckedIn = Boolean(record && record.checked_in);
+    const checkedInStr = (isCheckedIn && record.checked_in_at) ? new Date(record.checked_in_at).toLocaleString() : '';
+
     const eyebrow = (record && record.eyebrow) || (cfg.branding && cfg.branding.eyebrow) || 'THAIBA GARDEN GROUP OF INSTITUTIONS';
     const formTitle = (record && record.meta && record.meta.formTitle)
       || (record && record.formTitle)
@@ -1179,8 +1468,9 @@
       ? '<span class="a4StatusPill notcoming">NOT COMPLETED</span>'
       : '<span class="a4StatusPill confirmed">REGISTERED</span>';
     if (att === 'YES') {
-      statusPillHtml += isDraft ? ' <span class="a4StatusPill attending">ATTENDING</span>' : '';
-      if (!isDraft) statusPillHtml = '<span class="a4StatusPill attending">COMING TO LIQA\'</span>';
+      statusPillHtml = isDraft
+        ? '<span class="a4StatusPill notcoming">NOT COMPLETED</span> <span class="a4StatusPill attending">ATTENDING</span>'
+        : '<span class="a4StatusPill attending">COMING TO LIQA\'</span>';
     } else if (isNotComing) {
       statusPillHtml = isDraft
         ? '<span class="a4StatusPill notcoming">NOT COMPLETED</span> <span class="a4StatusPill notcoming">NOT ATTENDING</span>'
@@ -1188,6 +1478,9 @@
     }
     if (!isNotComing && structured.atMainCampus === 'YES') {
       statusPillHtml += ' <span class="a4StatusPill maincampus">MAIN CAMPUS</span>';
+    }
+    if (isCheckedIn) {
+      statusPillHtml += ' <span class="a4StatusPill checkedin">&#10003; CHECKED IN</span>';
     }
 
     const sectionsHtml = structured.sections.map(function (sec, idx) {
@@ -1214,6 +1507,20 @@
       ? '<div class="a4VenueLine">&#128205; Programme Venue: <strong>THAIBA BAGHAIT CAMPUS</strong></div>'
       : '';
 
+    const qrValue = refCode;
+    const qrHtml = !isDraft
+      ? '<div class="a4QrBox">' + buildQrSvg(qrValue, 58) + '<span>' + escapeHtmlText(refCode) + '</span></div>'
+      : '';
+
+    const timeLines = [];
+    timeLines.push('<div class="a4Time">' + (isDraft ? 'Last active: ' : 'Submitted: ') + escapeHtmlText(submittedStr) + '</div>');
+    if (editedStr) {
+      timeLines.push('<div class="a4Time">Edited: ' + escapeHtmlText(editedStr) + '</div>');
+    }
+    if (checkedInStr) {
+      timeLines.push('<div class="a4Time a4TimeStrong">Checked in: ' + escapeHtmlText(checkedInStr) + '</div>');
+    }
+
     return '<article class="a4Slip' + (o.pageBreakAfter ? ' a4PageBreak' : '') + '">'
       + '<div class="a4AccentBar"></div>'
       + '<header class="a4Header">'
@@ -1225,11 +1532,14 @@
       +        venueHtml
       + '    </div>'
       + '  </div>'
-      + '  <div class="a4MetaRight">'
-      + '    <div class="a4DocTag">' + (isDraft ? 'IN-PROGRESS / NOT COMPLETED' : 'OFFICIAL REGISTRATION RECORD') + '</div>'
-      + '    <div class="a4RefCode">Ref: ' + escapeHtmlText(refCode) + '</div>'
-      + '    <div class="a4StatusRow">' + statusPillHtml + '</div>'
-      + '    <div class="a4Time">' + (isDraft ? 'Last active: ' : 'Submitted: ') + escapeHtmlText(submittedStr) + '</div>'
+      + '  <div class="a4HeaderRight">'
+      + '    <div class="a4MetaRight">'
+      + '      <div class="a4DocTag">' + (isDraft ? 'IN-PROGRESS / NOT COMPLETED' : 'OFFICIAL REGISTRATION RECORD') + '</div>'
+      + '      <div class="a4RefCode">Ref: ' + escapeHtmlText(refCode) + '</div>'
+      + '      <div class="a4StatusRow">' + statusPillHtml + '</div>'
+      +        timeLines.join('')
+      + '    </div>'
+      +      qrHtml
       + '  </div>'
       + '</header>'
       + '<div class="a4Body">' + sectionsHtml + '</div>'
@@ -1246,21 +1556,26 @@
       + 'body{margin:0;padding:12px;background:#f6f8f5;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#272d32;}'
       + '.a4Slip{max-width:186mm;margin:0 auto;background:#fff;border:1px solid #cdd7ce;border-radius:10px;overflow:hidden;}'
       + '.a4AccentBar{height:5px;background:linear-gradient(90deg,#2a783a,#42a255,#84c87b,#afd37b);}'
-      + '.a4Header{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;padding:12px 16px;border-bottom:1.5px solid #dde5dd;background:#fbfdfb;}'
+      + '.a4Header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:11px 16px;border-bottom:1.5px solid #dde5dd;background:#fbfdfb;}'
       + '.a4BrandLeft{display:flex;align-items:center;gap:12px;min-width:0;}'
       + '.a4LogoFrame{width:46px;height:54px;padding:4px;border-radius:10px;background:#fff;border:1px solid #dde5dd;flex-shrink:0;display:flex;align-items:center;justify-content:center;}'
       + '.a4LogoFrame img{width:100%;height:100%;object-fit:contain;display:block;}'
       + '.a4Eyebrow{font-size:9px;font-weight:800;letter-spacing:1.3px;text-transform:uppercase;color:#42a255;margin-bottom:2px;}'
-      + '.a4Title{margin:0;font-size:16px;font-weight:800;letter-spacing:-0.02em;color:#272d32;line-height:1.2;}'
+      + '.a4Title{margin:0;font-size:15.5px;font-weight:800;letter-spacing:-0.02em;color:#272d32;line-height:1.2;}'
       + '.a4VenueLine{margin-top:4px;font-size:10.5px;color:#2a783a;font-weight:600;}'
+      + '.a4HeaderRight{display:flex;align-items:flex-start;gap:10px;flex-shrink:0;}'
       + '.a4MetaRight{text-align:right;flex-shrink:0;}'
+      + '.a4QrBox{padding:4px;border:1px solid #cdd7ce;border-radius:8px;background:#fff;text-align:center;flex-shrink:0;}'
+      + '.a4QrBox svg{display:block;width:54px;height:54px;}'
+      + '.a4QrBox span{display:block;font-size:7.5px;font-weight:800;color:#4f565c;margin-top:2px;letter-spacing:0.4px;}'
       + '.a4DocTag{font-size:8.5px;font-weight:800;letter-spacing:1px;color:#6c747a;margin-bottom:3px;}'
       + '.a4RefCode{display:inline-block;padding:3px 9px;border-radius:999px;background:#eef7ef;border:1px solid #c3dec6;color:#2a783a;font-size:11px;font-weight:800;letter-spacing:0.5px;}'
-      + '.a4StatusRow{margin-top:5px;display:flex;justify-content:flex-end;gap:4px;flex-wrap:wrap;}'
-      + '.a4StatusPill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:9px;font-weight:800;letter-spacing:0.4px;}'
-      + '.a4StatusPill.attending,.a4StatusPill.confirmed,.a4StatusPill.maincampus{background:#eef7ef;color:#2a783a;border:1px solid #c3dec6;}'
+      + '.a4StatusRow{margin-top:4px;display:flex;justify-content:flex-end;gap:4px;flex-wrap:wrap;}'
+      + '.a4StatusPill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:8.5px;font-weight:800;letter-spacing:0.4px;}'
+      + '.a4StatusPill.attending,.a4StatusPill.confirmed,.a4StatusPill.maincampus,.a4StatusPill.checkedin{background:#eef7ef;color:#2a783a;border:1px solid #c3dec6;}'
       + '.a4StatusPill.notcoming{background:#fef7e8;color:#8a5600;border:1px solid #f4deb2;}'
-      + '.a4Time{margin-top:4px;font-size:9.5px;color:#6c747a;}'
+      + '.a4Time{margin-top:2px;font-size:9px;color:#6c747a;}'
+      + '.a4TimeStrong{color:#2a783a;font-weight:700;}'
       + '.a4Body{padding:10px 16px 12px;}'
       + '.a4Section{margin-bottom:9px;break-inside:avoid;page-break-inside:avoid;}'
       + '.a4Section:last-child{margin-bottom:0;}'
@@ -1301,6 +1616,7 @@
     fetchLiveFormConfig: fetchLiveFormConfig,
     buildA4Sections: buildA4Sections,
     buildA4SlipHtml: buildA4SlipHtml,
+    buildQrSvg: buildQrSvg,
     getA4StandalonePrintCss: getA4StandalonePrintCss
   };
 })(window);

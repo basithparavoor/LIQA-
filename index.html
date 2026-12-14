@@ -126,6 +126,7 @@
       let draftSyncTimer = null;
       let draftHeartbeatTimer = null;
       let lastFocusedSection = '';
+      let formOpenedAt = '';
 
       function createUuidV4() {
         if (window.crypto && typeof window.crypto.randomUUID === 'function') {
@@ -824,6 +825,7 @@
 
       function renderForm(config) {
         isRenderingForm = true;
+        if (!formOpenedAt) formOpenedAt = new Date().toISOString();
         activeConfig = config;
         values = initDefaultValues(config);
         applyBranding(config.branding);
@@ -1180,7 +1182,9 @@
           refCode: refCode,
           formTitle: activeConfig.branding.title,
           labels: labels,
-          order: order
+          order: order,
+          draftStartedAt: formOpenedAt || null,
+          submittedAtClient: new Date().toISOString()
         };
 
         submitBtn.disabled = true;
