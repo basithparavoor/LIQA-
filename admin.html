@@ -13,7 +13,7 @@
   </main>
 
   <main id="loginView" class="adminShell hidden">
-    <a class="backLink" href="index.html">&larr; Public registration form</a>
+    <a class="backLink" href="./">&larr; Go to Registration Portal</a>
     <form id="loginForm" class="login panel">
       <p class="eyebrow">RESTRICTED ACCESS</p>
       <h1>Admin sign in</h1>
@@ -46,7 +46,11 @@
       </div>
 
       <div class="actions">
-        <a class="btn" href="index.html" target="_blank" rel="noopener">Open Public Form &#8599;</a>
+        <div class="publicLinkPill">
+          <span id="publicUrlText" class="publicLinkUrl">/</span>
+          <button id="copyPublicLinkBtn" class="btn btnSm" type="button">Copy Link</button>
+          <a class="btn btnSm btnPrimary" href="./" target="_blank" rel="noopener">Open Form &#8599;</a>
+        </div>
         <button id="signOutBtn" type="button">Sign out</button>
       </div>
     </header>
@@ -67,21 +71,22 @@
           <div id="statFiltered" class="statValue">0</div>
         </div>
         <div class="statCard">
-          <div class="statLabel">Active Questions</div>
-          <div id="statQuestions" class="statValue">0</div>
+          <div class="statLabel">Collected Emails</div>
+          <div id="statEmails" class="statValue">0</div>
         </div>
       </div>
 
       <div class="toolbar">
-        <input id="searchInput" class="search" placeholder="Search any answer, place, institution, department&hellip;" />
+        <input id="searchInput" class="search" placeholder="Search name, email, phone, place, district, institution&hellip;" />
         <select id="filterSelect" class="control">
           <option value="">All records</option>
         </select>
         <button id="refreshBtn" class="btn" type="button">Refresh</button>
+        <button id="copyEmailsBtn" class="btn" type="button" disabled>Copy Emails</button>
         <button id="csvBtn" class="btn btnPrimary" type="button" disabled>Export CSV</button>
       </div>
 
-      <p id="dashMsg" class="error hidden"></p>
+      <p id="dashMsg" class="hidden"></p>
 
       <div class="tableWrap">
         <table>
@@ -100,51 +105,61 @@
       <p id="builderMsg" class="hidden"></p>
 
       <div class="builderGrid">
-        <!-- Branding & General Settings -->
-        <aside class="builderCard">
-          <h2>Branding &amp; Form Copy</h2>
-          <label class="field">
-            <span class="fieldLabel">Brandmark letter(s)</span>
-            <input id="bBrandmark" type="text" maxlength="3" />
-          </label>
-          <label class="field">
-            <span class="fieldLabel">Eyebrow / Organization</span>
-            <input id="bEyebrow" type="text" />
-          </label>
-          <label class="field">
-            <span class="fieldLabel">Form title</span>
-            <input id="bTitle" type="text" />
-          </label>
-          <label class="field">
-            <span class="fieldLabel">Subtitle</span>
-            <textarea id="bSubtitle" rows="2"></textarea>
-          </label>
-          <label class="field">
-            <span class="fieldLabel">Submit button text</span>
-            <input id="bSubmitText" type="text" />
-          </label>
-          <label class="field">
-            <span class="fieldLabel">Success message</span>
-            <textarea id="bSuccessMessage" rows="2"></textarea>
-          </label>
-          <label class="field">
-            <span class="fieldLabel">Privacy notice</span>
-            <input id="bPrivacyText" type="text" />
-          </label>
-          <label class="field">
-            <span class="fieldLabel">Footer text</span>
-            <input id="bFooterText" type="text" />
-          </label>
+        <!-- Sticky Left Sidebar: Branding + Outline -->
+        <aside class="builderSidebar">
+          <div class="builderCard">
+            <h2>Quick Section Outline</h2>
+            <div id="sectionOutline" class="outlineList"></div>
+          </div>
+
+          <div class="builderCard">
+            <h2>Branding &amp; Form Copy</h2>
+            <label class="field">
+              <span class="fieldLabel">Brandmark letter(s)</span>
+              <input id="bBrandmark" type="text" maxlength="3" />
+            </label>
+            <label class="field">
+              <span class="fieldLabel">Eyebrow / Organization</span>
+              <input id="bEyebrow" type="text" />
+            </label>
+            <label class="field">
+              <span class="fieldLabel">Form title</span>
+              <input id="bTitle" type="text" />
+            </label>
+            <label class="field">
+              <span class="fieldLabel">Subtitle</span>
+              <textarea id="bSubtitle" rows="2"></textarea>
+            </label>
+            <label class="field">
+              <span class="fieldLabel">Submit button text</span>
+              <input id="bSubmitText" type="text" />
+            </label>
+            <label class="field">
+              <span class="fieldLabel">Success message</span>
+              <textarea id="bSuccessMessage" rows="2"></textarea>
+            </label>
+            <label class="field">
+              <span class="fieldLabel">Privacy notice</span>
+              <input id="bPrivacyText" type="text" />
+            </label>
+            <label class="field">
+              <span class="fieldLabel">Footer text</span>
+              <input id="bFooterText" type="text" />
+            </label>
+          </div>
         </aside>
 
-        <!-- Sections & Questions Builder -->
+        <!-- Main Builder Canvas -->
         <div>
-          <div class="toolbar" style="justify-content: space-between;">
+          <div class="builderToolbar">
             <div>
               <strong style="font-family: 'Plus Jakarta Sans', sans-serif; font-size: 16px;">Sections &amp; Option-Based Questions</strong>
-              <div style="font-size: 12.5px; color: var(--muted);">Add Dropdown / Radio / Checkbox questions, then click <b>+ Follow-up</b> beside any option to create option-based branching questions.</div>
+              <div style="font-size: 12.5px; color: var(--muted);">Click any question card to edit, or click <b>+ Follow-up</b> beside any option to create branching questions.</div>
             </div>
-            <button id="addSectionTopBtn" class="btn btnPrimary" type="button">+ Add Section</button>
+            <div class="actions">
+              <button id="toggleAllBtn" class="btn btnSm" type="button">Expand All</button>
+              <button id="addSectionTopBtn" class="btn btnSm btnPrimary" type="button">+ Add Section</button>
+            </div>
           </div>
 
           <div id="sectionsBuilder"></div>
@@ -166,7 +181,7 @@
     </section>
   </main>
 
-  <!-- MODAL: SUBMISSION DETAILS OR LIVE PREVIEW -->
+  <!-- MODAL: SUBMISSION DETAILS, EMAIL LIST, OR LIVE PREVIEW -->
   <div id="modalBackdrop" class="modalBackdrop hidden" role="dialog" aria-modal="true">
     <div class="modalCard">
       <div class="modalHead">
@@ -191,6 +206,7 @@
         { value: 'textarea', label: 'Long Text' },
         { value: 'number', label: 'Number' },
         { value: 'select', label: 'Dropdown (Select)' },
+        { value: 'dependent_select', label: 'State-Linked District' },
         { value: 'radio', label: 'Option Cards (Radio)' },
         { value: 'checkbox', label: 'Multi-select (Checkboxes)' },
         { value: 'date', label: 'Date' },
@@ -210,6 +226,8 @@
       const loginMsg = document.getElementById('loginMsg');
       const loginBtn = document.getElementById('loginBtn');
       const adminBrandmark = document.getElementById('adminBrandmark');
+      const publicUrlText = document.getElementById('publicUrlText');
+      const copyPublicLinkBtn = document.getElementById('copyPublicLinkBtn');
 
       const tabRegBtn = document.getElementById('tabRegBtn');
       const tabBuilderBtn = document.getElementById('tabBuilderBtn');
@@ -221,11 +239,12 @@
       const statTotal = document.getElementById('statTotal');
       const statToday = document.getElementById('statToday');
       const statFiltered = document.getElementById('statFiltered');
-      const statQuestions = document.getElementById('statQuestions');
+      const statEmails = document.getElementById('statEmails');
 
       const searchInput = document.getElementById('searchInput');
       const filterSelect = document.getElementById('filterSelect');
       const refreshBtn = document.getElementById('refreshBtn');
+      const copyEmailsBtn = document.getElementById('copyEmailsBtn');
       const csvBtn = document.getElementById('csvBtn');
       const dashMsg = document.getElementById('dashMsg');
       const tableHead = document.getElementById('tableHead');
@@ -235,6 +254,7 @@
       const emptyMobile = document.getElementById('emptyMobile');
 
       const builderMsg = document.getElementById('builderMsg');
+      const sectionOutline = document.getElementById('sectionOutline');
       const bBrandmark = document.getElementById('bBrandmark');
       const bEyebrow = document.getElementById('bEyebrow');
       const bTitle = document.getElementById('bTitle');
@@ -244,6 +264,7 @@
       const bPrivacyText = document.getElementById('bPrivacyText');
       const bFooterText = document.getElementById('bFooterText');
       const sectionsBuilder = document.getElementById('sectionsBuilder');
+      const toggleAllBtn = document.getElementById('toggleAllBtn');
       const addSectionTopBtn = document.getElementById('addSectionTopBtn');
       const addSectionBottomBtn = document.getElementById('addSectionBottomBtn');
       const saveStatusText = document.getElementById('saveStatusText');
@@ -261,11 +282,35 @@
         return;
       }
 
+      // Compute clean public form URL
+      const cleanPublicUrl = (function () {
+        try {
+          const u = new URL('./', window.location.href);
+          return u.href;
+        } catch (_e) {
+          return './';
+        }
+      })();
+      publicUrlText.textContent = cleanPublicUrl.replace(/^https?:\/\//, '');
+      publicUrlText.title = cleanPublicUrl;
+
+      copyPublicLinkBtn.addEventListener('click', function () {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(cleanPublicUrl).then(function () {
+            copyPublicLinkBtn.textContent = 'Copied!';
+            setTimeout(function () { copyPublicLinkBtn.textContent = 'Copy Link'; }, 1800);
+          });
+        } else {
+          window.prompt('Copy public registration link:', cleanPublicUrl);
+        }
+      });
+
       let liveConfig = TF.clone(TF.DEFAULT_FORM_CONFIG);
       let draftConfig = TF.clone(TF.DEFAULT_FORM_CONFIG);
       let isDirty = false;
       let rows = [];
       let activeTab = 'reg';
+      const expandedFieldIds = new Set();
 
       function setBanner(el, text, kind) {
         el.textContent = text || '';
@@ -305,7 +350,7 @@
         if (e.target === modalBackdrop) closeModal();
       });
 
-      /* ---------- REGISTRATIONS DATA & VIEW ---------- */
+      /* ---------- REGISTRATIONS DATA & EMAIL COLLECTION ---------- */
 
       function getRowValue(row, fieldId) {
         if (row.answers && Object.prototype.hasOwnProperty.call(row.answers, fieldId)) {
@@ -315,6 +360,33 @@
           return String(row[fieldId]);
         }
         return '';
+      }
+
+      function collectEmailsFromRows(sourceRows) {
+        const emailSet = new Set();
+        const emailFieldIds = new Set(['email']);
+        TF.flattenFields(liveConfig).forEach(function (item) {
+          if (item.field.type === 'email' || item.field.id.toLowerCase().includes('email')) {
+            emailFieldIds.add(item.field.id);
+          }
+        });
+
+        (sourceRows || []).forEach(function (r) {
+          emailFieldIds.forEach(function (fid) {
+            const val = getRowValue(r, fid).trim();
+            if (val && val.includes('@')) emailSet.add(val.toLowerCase());
+          });
+          if (r.answers && typeof r.answers === 'object') {
+            Object.entries(r.answers).forEach(function (pair) {
+              const k = String(pair[0]).toLowerCase();
+              const v = TF.formatAnswer(pair[1]).trim();
+              if ((k.includes('email') || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) && v.includes('@')) {
+                emailSet.add(v.toLowerCase());
+              }
+            });
+          }
+        });
+        return Array.from(emailSet);
       }
 
       function getDisplayColumns() {
@@ -434,6 +506,53 @@
         openModal('Submission Details', wrap);
       }
 
+      function openCollectedEmailsModal() {
+        const filtered = getFilteredRows();
+        const emails = collectEmailsFromRows(filtered);
+        if (!emails.length) return;
+
+        const joined = emails.join(', ');
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(joined).catch(function () {});
+        }
+
+        const wrap = document.createElement('div');
+        const p = document.createElement('p');
+        p.className = 'sub';
+        p.style.marginBottom = '12px';
+        p.textContent = emails.length + ' unique email(s) collected from the current view (copied to clipboard):';
+
+        const ta = document.createElement('textarea');
+        ta.className = 'control';
+        ta.style.minHeight = '140px';
+        ta.readOnly = true;
+        ta.value = joined;
+
+        const btnRow = document.createElement('div');
+        btnRow.style.marginTop = '12px';
+        btnRow.style.display = 'flex';
+        btnRow.style.gap = '8px';
+
+        const cpBtn = document.createElement('button');
+        cpBtn.type = 'button';
+        cpBtn.className = 'btn btnPrimary';
+        cpBtn.textContent = 'Copy All Emails';
+        cpBtn.addEventListener('click', function () {
+          ta.select();
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(joined);
+          }
+          cpBtn.textContent = 'Copied!';
+          setTimeout(function () { cpBtn.textContent = 'Copy All Emails'; }, 1600);
+        });
+
+        btnRow.appendChild(cpBtn);
+        wrap.appendChild(p);
+        wrap.appendChild(ta);
+        wrap.appendChild(btnRow);
+        openModal('Collected Email Addresses (' + emails.length + ')', wrap);
+      }
+
       async function deleteRow(row) {
         if (!window.confirm('Delete this registration record permanently?')) return;
         setBanner(dashMsg, '');
@@ -450,13 +569,17 @@
         const filtered = getFilteredRows();
         const todayStr = new Date().toDateString();
         const todayCount = rows.filter(function (r) { return new Date(r.created_at).toDateString() === todayStr; }).length;
-        const activeQCount = TF.flattenFields(liveConfig).length;
+        const allEmails = collectEmailsFromRows(rows);
+        const filteredEmails = collectEmailsFromRows(filtered);
 
         statTotal.textContent = String(rows.length);
         statToday.textContent = String(todayCount);
         statFiltered.textContent = String(filtered.length);
-        statQuestions.textContent = String(activeQCount);
+        statEmails.textContent = String(allEmails.length);
+
         csvBtn.disabled = filtered.length === 0;
+        copyEmailsBtn.disabled = filteredEmails.length === 0;
+        copyEmailsBtn.textContent = 'Copy Emails (' + filteredEmails.length + ')';
 
         const allCols = getDisplayColumns();
         const tableCols = allCols.slice(0, 7);
@@ -647,6 +770,27 @@
             draftConfig.branding[key] = el.value;
             markDirty(true);
           };
+        });
+      }
+
+      function renderSectionOutline() {
+        sectionOutline.innerHTML = '';
+        (draftConfig.sections || []).forEach(function (sec, idx) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'outlineItem';
+          const nameSpan = document.createElement('span');
+          nameSpan.textContent = String(idx + 1).padStart(2, '0') + '. ' + (sec.title || 'Untitled');
+          const countSpan = document.createElement('span');
+          countSpan.className = 'outlineCount';
+          countSpan.textContent = String((sec.fields || []).length);
+          btn.appendChild(nameSpan);
+          btn.appendChild(countSpan);
+          btn.addEventListener('click', function () {
+            const target = document.getElementById('builder-sec-' + sec.id);
+            if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          });
+          sectionOutline.appendChild(btn);
         });
       }
 
@@ -885,8 +1029,9 @@
       }
 
       function addFollowUpQuestion(sec, parentField, optionText, insertAtIndex) {
+        const newId = TF.uid('q');
         const newField = {
-          id: TF.uid('q'),
+          id: newId,
           type: 'text',
           label: 'Follow-up for "' + optionText + '"',
           placeholder: 'Enter details',
@@ -901,18 +1046,28 @@
           }
         };
         sec.fields.splice(insertAtIndex, 0, newField);
+        expandedFieldIds.add(newId);
         markDirty(true);
         renderBuilder();
+      }
+
+      function updateToggleAllBtn() {
+        const totalFields = TF.flattenFields(draftConfig).length;
+        const allExpanded = totalFields > 0 && expandedFieldIds.size >= totalFields;
+        toggleAllBtn.textContent = allExpanded ? 'Collapse All' : 'Expand All';
       }
 
       function renderBuilder() {
         if (window.festosClosePickers) window.festosClosePickers();
         bindBrandingInputs();
+        renderSectionOutline();
+        updateToggleAllBtn();
         sectionsBuilder.innerHTML = '';
 
         (draftConfig.sections || []).forEach(function (sec, sIdx) {
           const secCard = document.createElement('div');
           secCard.className = 'sectionCard';
+          secCard.id = 'builder-sec-' + sec.id;
 
           const secHead = document.createElement('div');
           secHead.className = 'sectionCardHead';
@@ -929,6 +1084,7 @@
           ti.value = sec.title;
           ti.addEventListener('input', function () {
             sec.title = ti.value;
+            renderSectionOutline();
             markDirty(true);
           });
           titleWrap.appendChild(tl);
@@ -986,8 +1142,9 @@
           addQBtn.className = 'btn btnSm btnPrimary';
           addQBtn.textContent = '+ Add Question';
           addQBtn.addEventListener('click', function () {
+            const qId = TF.uid('q');
             sec.fields.push({
-              id: TF.uid('q'),
+              id: qId,
               type: 'text',
               label: 'New Question',
               placeholder: '',
@@ -998,6 +1155,7 @@
               options: [],
               condition: null
             });
+            expandedFieldIds.add(qId);
             markDirty(true);
             renderBuilder();
           });
@@ -1026,14 +1184,21 @@
           // Fields inside section
           (sec.fields || []).forEach(function (fld, fIdx) {
             const condDesc = describeCondition(fld.condition);
+            const isExpanded = expandedFieldIds.has(fld.id);
+
             const fCard = document.createElement('div');
-            fCard.className = 'fieldItem' + (condDesc ? ' isConditional' : '');
+            fCard.className = 'fieldItem' + (condDesc ? ' isConditional' : '') + (isExpanded ? ' isExpanded' : '');
 
             const fHead = document.createElement('div');
             fHead.className = 'fieldItemHead';
 
             const badgeWrap = document.createElement('div');
             badgeWrap.className = 'fieldTitleBadge';
+
+            const titleSummary = document.createElement('span');
+            titleSummary.className = 'fieldSummaryTitle';
+            titleSummary.textContent = fld.label || 'Untitled question';
+            badgeWrap.appendChild(titleSummary);
 
             const typePill = document.createElement('span');
             typePill.className = 'pill';
@@ -1051,12 +1216,30 @@
             if (condDesc) {
               const brPill = document.createElement('span');
               brPill.className = 'pill branch';
-              brPill.textContent = '\u21b3 Shown when ' + condDesc;
+              brPill.textContent = '\u21b3 When ' + condDesc;
               badgeWrap.appendChild(brPill);
             }
 
             const fActs = document.createElement('div');
             fActs.className = 'rowActions';
+
+            const editToggleBtn = document.createElement('button');
+            editToggleBtn.type = 'button';
+            editToggleBtn.className = 'btn btnSm' + (isExpanded ? ' btnPrimary' : '');
+            editToggleBtn.textContent = isExpanded ? 'Done' : 'Edit';
+
+            function toggleExpand(ev) {
+              if (ev) ev.stopPropagation();
+              if (expandedFieldIds.has(fld.id)) expandedFieldIds.delete(fld.id);
+              else expandedFieldIds.add(fld.id);
+              renderBuilder();
+            }
+
+            editToggleBtn.addEventListener('click', toggleExpand);
+            fHead.addEventListener('click', function (ev) {
+              if (ev.target.closest('button')) return;
+              toggleExpand();
+            });
 
             const upF = document.createElement('button');
             upF.type = 'button';
@@ -1093,6 +1276,7 @@
               copy.id = TF.uid('q');
               copy.label = fld.label + ' (Copy)';
               sec.fields.splice(fIdx + 1, 0, copy);
+              expandedFieldIds.add(copy.id);
               markDirty(true);
               renderBuilder();
             });
@@ -1103,10 +1287,12 @@
             delF.textContent = 'Delete';
             delF.addEventListener('click', function () {
               sec.fields.splice(fIdx, 1);
+              expandedFieldIds.delete(fld.id);
               markDirty(true);
               renderBuilder();
             });
 
+            fActs.appendChild(editToggleBtn);
             fActs.appendChild(upF);
             fActs.appendChild(downF);
             fActs.appendChild(dupF);
@@ -1116,202 +1302,239 @@
             fHead.appendChild(fActs);
             fCard.appendChild(fHead);
 
-            // Edit grid
-            const eGrid = document.createElement('div');
-            eGrid.className = 'fieldEditGrid';
+            // Collapsible body
+            const fBody = document.createElement('div');
+            fBody.className = 'fieldBody';
 
-            // Label
-            const lField = document.createElement('label');
-            lField.className = 'field span2';
-            const lSpan = document.createElement('span');
-            lSpan.className = 'fieldLabel';
-            lSpan.textContent = 'Question Label';
-            const lIn = document.createElement('input');
-            lIn.value = fld.label;
-            lIn.addEventListener('input', function () {
-              fld.label = lIn.value;
-              markDirty(true);
-            });
-            lField.appendChild(lSpan);
-            lField.appendChild(lIn);
+            if (isExpanded) {
+              const eGrid = document.createElement('div');
+              eGrid.className = 'fieldEditGrid';
 
-            // Type
-            const tField = document.createElement('label');
-            tField.className = 'field';
-            const tSpan = document.createElement('span');
-            tSpan.className = 'fieldLabel';
-            tSpan.textContent = 'Answer Type';
-            const tSel = document.createElement('select');
-            FIELD_TYPES.forEach(function (ft) {
-              const o = document.createElement('option');
-              o.value = ft.value;
-              o.textContent = ft.label;
-              tSel.appendChild(o);
-            });
-            tSel.value = fld.type;
-            tSel.addEventListener('change', function () {
-              fld.type = tSel.value;
-              if (CHOICE_TYPES.has(fld.type) && (!fld.options || !fld.options.length)) {
-                fld.options = ['Option 1', 'Option 2'];
-              }
-              markDirty(true);
-              renderBuilder();
-            });
-            tField.appendChild(tSpan);
-            tField.appendChild(tSel);
+              const lField = document.createElement('label');
+              lField.className = 'field span2';
+              const lSpan = document.createElement('span');
+              lSpan.className = 'fieldLabel';
+              lSpan.textContent = 'Question Label';
+              const lIn = document.createElement('input');
+              lIn.value = fld.label;
+              lIn.addEventListener('input', function () {
+                fld.label = lIn.value;
+                titleSummary.textContent = lIn.value || 'Untitled question';
+                markDirty(true);
+              });
+              lField.appendChild(lSpan);
+              lField.appendChild(lIn);
 
-            // Required + Width
-            const rField = document.createElement('label');
-            rField.className = 'field';
-            const rSpan = document.createElement('span');
-            rSpan.className = 'fieldLabel';
-            rSpan.textContent = 'Required & Width';
-            const rwWrap = document.createElement('div');
-            rwWrap.style.display = 'flex';
-            rwWrap.style.gap = '6px';
-
-            const reqSel = document.createElement('select');
-            reqSel.innerHTML = '<option value="1">Required</option><option value="0">Optional</option>';
-            reqSel.value = fld.required ? '1' : '0';
-            reqSel.addEventListener('change', function () {
-              fld.required = reqSel.value === '1';
-              markDirty(true);
-              renderBuilder();
-            });
-
-            const wSel = document.createElement('select');
-            wSel.innerHTML = '<option value="half">Half</option><option value="full">Full</option>';
-            wSel.value = fld.width === 'full' ? 'full' : 'half';
-            wSel.addEventListener('change', function () {
-              fld.width = wSel.value;
-              markDirty(true);
-            });
-
-            rwWrap.appendChild(reqSel);
-            rwWrap.appendChild(wSel);
-            rField.appendChild(rSpan);
-            rField.appendChild(rwWrap);
-
-            // Placeholder
-            const pField = document.createElement('label');
-            pField.className = 'field span2';
-            const pSpan = document.createElement('span');
-            pSpan.className = 'fieldLabel';
-            pSpan.textContent = 'Placeholder (optional)';
-            const pIn = document.createElement('input');
-            pIn.value = fld.placeholder || '';
-            pIn.addEventListener('input', function () {
-              fld.placeholder = pIn.value;
-              markDirty(true);
-            });
-            pField.appendChild(pSpan);
-            pField.appendChild(pIn);
-
-            // Hint
-            const hField = document.createElement('label');
-            hField.className = 'field span2';
-            const hSpan = document.createElement('span');
-            hSpan.className = 'fieldLabel';
-            hSpan.textContent = 'Helper Hint (optional)';
-            const hIn = document.createElement('input');
-            hIn.value = fld.hint || '';
-            hIn.addEventListener('input', function () {
-              fld.hint = hIn.value;
-              markDirty(true);
-            });
-            hField.appendChild(hSpan);
-            hField.appendChild(hIn);
-
-            eGrid.appendChild(lField);
-            eGrid.appendChild(tField);
-            eGrid.appendChild(rField);
-            eGrid.appendChild(pField);
-            eGrid.appendChild(hField);
-            fCard.appendChild(eGrid);
-
-            // Options editor + quick "+ Follow-up" branching per option
-            if (CHOICE_TYPES.has(fld.type)) {
-              const optBox = document.createElement('div');
-              optBox.className = 'optionsEditor';
-
-              const optTitle = document.createElement('div');
-              optTitle.style.display = 'flex';
-              optTitle.style.justifyContent = 'space-between';
-              optTitle.style.alignItems = 'center';
-              optTitle.style.marginBottom = '8px';
-              optTitle.innerHTML = '<strong style="font-size:12.5px;">Options &amp; Branching Follow-ups</strong>';
-
-              const addOptBtn = document.createElement('button');
-              addOptBtn.type = 'button';
-              addOptBtn.className = 'btn btnSm';
-              addOptBtn.textContent = '+ Add Option';
-              addOptBtn.addEventListener('click', function () {
-                fld.options.push('Option ' + (fld.options.length + 1));
+              const tField = document.createElement('label');
+              tField.className = 'field';
+              const tSpan = document.createElement('span');
+              tSpan.className = 'fieldLabel';
+              tSpan.textContent = 'Answer Type';
+              const tSel = document.createElement('select');
+              FIELD_TYPES.forEach(function (ft) {
+                const o = document.createElement('option');
+                o.value = ft.value;
+                o.textContent = ft.label;
+                tSel.appendChild(o);
+              });
+              tSel.value = fld.type;
+              tSel.addEventListener('change', function () {
+                fld.type = tSel.value;
+                if (fld.type === 'dependent_select' && !fld.parentFieldId) {
+                  fld.parentFieldId = 'state';
+                }
+                if (CHOICE_TYPES.has(fld.type) && (!fld.options || !fld.options.length)) {
+                  fld.options = ['Option 1', 'Option 2'];
+                }
                 markDirty(true);
                 renderBuilder();
               });
-              optTitle.appendChild(addOptBtn);
-              optBox.appendChild(optTitle);
+              tField.appendChild(tSpan);
+              tField.appendChild(tSel);
 
-              (fld.options || []).forEach(function (optText, oIdx) {
-                const oRow = document.createElement('div');
-                oRow.className = 'optionRow';
+              const rField = document.createElement('label');
+              rField.className = 'field';
+              const rSpan = document.createElement('span');
+              rSpan.className = 'fieldLabel';
+              rSpan.textContent = 'Required & Width';
+              const rwWrap = document.createElement('div');
+              rwWrap.style.display = 'flex';
+              rwWrap.style.gap = '6px';
 
-                const oIn = document.createElement('input');
-                oIn.className = 'control';
-                oIn.value = optText;
-                oIn.addEventListener('input', function () {
-                  const oldVal = fld.options[oIdx];
-                  const newVal = oIn.value;
-                  fld.options[oIdx] = newVal;
-                  // Keep existing conditional rules synced when renaming an option!
-                  (draftConfig.sections || []).forEach(function (s2) {
-                    (s2.fields || []).forEach(function (f2) {
-                      if (f2.condition && f2.condition.rules) {
-                        f2.condition.rules.forEach(function (r) {
-                          if (r.fieldId === fld.id && r.value === oldVal) r.value = newVal;
-                        });
-                      }
-                    });
-                  });
+              const reqSel = document.createElement('select');
+              reqSel.innerHTML = '<option value="1">Required</option><option value="0">Optional</option>';
+              reqSel.value = fld.required ? '1' : '0';
+              reqSel.addEventListener('change', function () {
+                fld.required = reqSel.value === '1';
+                markDirty(true);
+                renderBuilder();
+              });
+
+              const wSel = document.createElement('select');
+              wSel.innerHTML = '<option value="half">Half</option><option value="full">Full</option>';
+              wSel.value = fld.width === 'full' ? 'full' : 'half';
+              wSel.addEventListener('change', function () {
+                fld.width = wSel.value;
+                markDirty(true);
+              });
+
+              rwWrap.appendChild(reqSel);
+              rwWrap.appendChild(wSel);
+              rField.appendChild(rSpan);
+              rField.appendChild(rwWrap);
+
+              const pField = document.createElement('label');
+              pField.className = 'field span2';
+              const pSpan = document.createElement('span');
+              pSpan.className = 'fieldLabel';
+              pSpan.textContent = 'Placeholder (optional)';
+              const pIn = document.createElement('input');
+              pIn.value = fld.placeholder || '';
+              pIn.addEventListener('input', function () {
+                fld.placeholder = pIn.value;
+                markDirty(true);
+              });
+              pField.appendChild(pSpan);
+              pField.appendChild(pIn);
+
+              const hField = document.createElement('label');
+              hField.className = 'field span2';
+              const hSpan = document.createElement('span');
+              hSpan.className = 'fieldLabel';
+              hSpan.textContent = 'Helper Hint (optional)';
+              const hIn = document.createElement('input');
+              hIn.value = fld.hint || '';
+              hIn.addEventListener('input', function () {
+                fld.hint = hIn.value;
+                markDirty(true);
+              });
+              hField.appendChild(hSpan);
+              hField.appendChild(hIn);
+
+              eGrid.appendChild(lField);
+              eGrid.appendChild(tField);
+              eGrid.appendChild(rField);
+              eGrid.appendChild(pField);
+              eGrid.appendChild(hField);
+
+              // Optional "Same as another field" button config for tel/text fields
+              if (fld.type === 'tel' || fld.type === 'text') {
+                const sameWrap = document.createElement('label');
+                sameWrap.className = 'field span2';
+                const sameSpan = document.createElement('span');
+                sameSpan.className = 'fieldLabel';
+                sameSpan.textContent = '"Same as" Quick-Copy Button (optional)';
+                const sameSel = document.createElement('select');
+                const noneOpt = document.createElement('option');
+                noneOpt.value = '';
+                noneOpt.textContent = 'No quick-copy button';
+                sameSel.appendChild(noneOpt);
+                getAllQuestionOptionsForCondition(fld.id).forEach(function (aq) {
+                  if (aq.type === 'tel' || aq.type === 'text' || aq.type === 'email') {
+                    const o = document.createElement('option');
+                    o.value = aq.id;
+                    o.textContent = 'Same as "' + aq.label + '"';
+                    sameSel.appendChild(o);
+                  }
+                });
+                sameSel.value = fld.sameAsField || '';
+                sameSel.addEventListener('change', function () {
+                  fld.sameAsField = sameSel.value;
+                  if (fld.sameAsField && !fld.sameAsLabel) {
+                    const src = findFieldById(fld.sameAsField);
+                    fld.sameAsLabel = src ? ('Same as ' + src.label) : 'Same as above';
+                  }
                   markDirty(true);
                 });
+                sameWrap.appendChild(sameSpan);
+                sameWrap.appendChild(sameSel);
+                eGrid.appendChild(sameWrap);
+              }
 
-                const branchBtn = document.createElement('button');
-                branchBtn.type = 'button';
-                branchBtn.className = 'btn btnSm';
-                branchBtn.textContent = '+ Follow-up';
-                branchBtn.title = 'Add a question shown only when "' + optText + '" is selected';
-                branchBtn.addEventListener('click', function () {
-                  addFollowUpQuestion(sec, fld, fld.options[oIdx], fIdx + 1);
-                });
+              fBody.appendChild(eGrid);
 
-                const delOptBtn = document.createElement('button');
-                delOptBtn.type = 'button';
-                delOptBtn.className = 'btn btnSm btnDanger';
-                delOptBtn.textContent = '×';
-                delOptBtn.disabled = fld.options.length <= 1;
-                delOptBtn.addEventListener('click', function () {
-                  fld.options.splice(oIdx, 1);
+              if (CHOICE_TYPES.has(fld.type)) {
+                const optBox = document.createElement('div');
+                optBox.className = 'optionsEditor';
+
+                const optTitle = document.createElement('div');
+                optTitle.style.display = 'flex';
+                optTitle.style.justifyContent = 'space-between';
+                optTitle.style.alignItems = 'center';
+                optTitle.style.marginBottom = '8px';
+                optTitle.innerHTML = '<strong style="font-size:12.5px;">Options &amp; Branching Follow-ups</strong>';
+
+                const addOptBtn = document.createElement('button');
+                addOptBtn.type = 'button';
+                addOptBtn.className = 'btn btnSm';
+                addOptBtn.textContent = '+ Add Option';
+                addOptBtn.addEventListener('click', function () {
+                  fld.options.push('Option ' + (fld.options.length + 1));
                   markDirty(true);
                   renderBuilder();
                 });
+                optTitle.appendChild(addOptBtn);
+                optBox.appendChild(optTitle);
 
-                oRow.appendChild(oIn);
-                oRow.appendChild(branchBtn);
-                oRow.appendChild(delOptBtn);
-                optBox.appendChild(oRow);
-              });
+                (fld.options || []).forEach(function (optText, oIdx) {
+                  const oRow = document.createElement('div');
+                  oRow.className = 'optionRow';
 
-              fCard.appendChild(optBox);
+                  const oIn = document.createElement('input');
+                  oIn.className = 'control';
+                  oIn.value = optText;
+                  oIn.addEventListener('input', function () {
+                    const oldVal = fld.options[oIdx];
+                    const newVal = oIn.value;
+                    fld.options[oIdx] = newVal;
+                    (draftConfig.sections || []).forEach(function (s2) {
+                      (s2.fields || []).forEach(function (f2) {
+                        if (f2.condition && f2.condition.rules) {
+                          f2.condition.rules.forEach(function (r) {
+                            if (r.fieldId === fld.id && r.value === oldVal) r.value = newVal;
+                          });
+                        }
+                      });
+                    });
+                    markDirty(true);
+                  });
+
+                  const branchBtn = document.createElement('button');
+                  branchBtn.type = 'button';
+                  branchBtn.className = 'btn btnSm';
+                  branchBtn.textContent = '+ Follow-up';
+                  branchBtn.title = 'Add a question shown only when "' + optText + '" is selected';
+                  branchBtn.addEventListener('click', function () {
+                    addFollowUpQuestion(sec, fld, fld.options[oIdx], fIdx + 1);
+                  });
+
+                  const delOptBtn = document.createElement('button');
+                  delOptBtn.type = 'button';
+                  delOptBtn.className = 'btn btnSm btnDanger';
+                  delOptBtn.textContent = '×';
+                  delOptBtn.disabled = fld.options.length <= 1;
+                  delOptBtn.addEventListener('click', function () {
+                    fld.options.splice(oIdx, 1);
+                    markDirty(true);
+                    renderBuilder();
+                  });
+
+                  oRow.appendChild(oIn);
+                  oRow.appendChild(branchBtn);
+                  oRow.appendChild(delOptBtn);
+                  optBox.appendChild(oRow);
+                });
+
+                fBody.appendChild(optBox);
+              }
+
+              fBody.appendChild(createConditionEditor(fld, fld.id));
             }
 
-            // Conditional logic editor for this field
-            fCard.appendChild(createConditionEditor(fld, fld.id));
+            fCard.appendChild(fBody);
             secCard.appendChild(fCard);
           });
 
-          // Section-level conditional logic
           secCard.appendChild(createConditionEditor(sec, null));
           sectionsBuilder.appendChild(secCard);
         });
@@ -1333,7 +1556,7 @@
         const info = document.createElement('p');
         info.className = 'sub';
         info.style.marginBottom = '16px';
-        info.textContent = 'Test your customized fields and option-based conditional questions below (preview only — does not submit to database).';
+        info.textContent = 'Test your customized fields, State → District dropdown, Same as Phone toggle, and option-based conditional questions below (preview only).';
         container.appendChild(info);
 
         const previewSectionsEl = document.createElement('div');
@@ -1373,12 +1596,57 @@
               const wrap = document.createElement('div');
               const hasCond = Boolean(f.condition && f.condition.rules && f.condition.rules.length);
               wrap.className = 'field' + (f.width === 'full' ? ' full' : '') + (hasCond ? ' conditionalReveal' : '');
+              const lblRow = document.createElement('div');
+              lblRow.className = 'fieldLabelRow';
               const lbl = document.createElement('div');
               lbl.className = 'fieldLabel';
               lbl.textContent = f.label + (f.required ? ' *' : '');
-              wrap.appendChild(lbl);
+              lblRow.appendChild(lbl);
 
-              if (f.type === 'select') {
+              if (f.sameAsField) {
+                const sb = document.createElement('button');
+                sb.type = 'button';
+                sb.className = 'sameAsBtn';
+                sb.textContent = f.sameAsLabel || 'Same as Phone';
+                sb.addEventListener('click', function () {
+                  previewValues[f.id] = previewValues[f.sameAsField] || '';
+                  renderPreview();
+                });
+                lblRow.appendChild(sb);
+              }
+
+              wrap.appendChild(lblRow);
+
+              if (f.type === 'dependent_select') {
+                const pVal = f.parentFieldId ? (previewValues[f.parentFieldId] || '') : '';
+                const opts = TF.getDependentOptions(f, pVal);
+                if (pVal && opts.length === 0) {
+                  const ti = document.createElement('input');
+                  ti.placeholder = 'Enter ' + f.label.toLowerCase();
+                  ti.value = previewValues[f.id] || '';
+                  ti.addEventListener('input', function () { previewValues[f.id] = ti.value; });
+                  wrap.appendChild(ti);
+                } else {
+                  const s = document.createElement('select');
+                  s.disabled = !pVal;
+                  const b = document.createElement('option');
+                  b.value = '';
+                  b.textContent = pVal ? (f.placeholder || 'Select...') : 'Select state first';
+                  s.appendChild(b);
+                  opts.forEach(function (opt) {
+                    const o = document.createElement('option');
+                    o.value = opt;
+                    o.textContent = opt;
+                    s.appendChild(o);
+                  });
+                  s.value = previewValues[f.id] || '';
+                  s.addEventListener('change', function () {
+                    previewValues[f.id] = s.value;
+                    renderPreview();
+                  });
+                  wrap.appendChild(s);
+                }
+              } else if (f.type === 'select') {
                 const s = document.createElement('select');
                 const b = document.createElement('option');
                 b.value = '';
@@ -1393,6 +1661,7 @@
                 s.value = previewValues[f.id] || '';
                 s.addEventListener('change', function () {
                   previewValues[f.id] = s.value;
+                  if (f.id === 'state') previewValues['district'] = '';
                   renderPreview();
                 });
                 wrap.appendChild(s);
@@ -1486,13 +1755,14 @@
       }
 
       function addNewSection() {
+        const qId = TF.uid('q');
         draftConfig.sections.push({
           id: TF.uid('sec'),
           title: 'New Section',
           description: '',
           condition: null,
           fields: [{
-            id: TF.uid('q'),
+            id: qId,
             type: 'radio',
             label: 'Choose an option',
             placeholder: '',
@@ -1504,6 +1774,7 @@
             condition: null
           }]
         });
+        expandedFieldIds.add(qId);
         markDirty(true);
         renderBuilder();
       }
@@ -1515,15 +1786,27 @@
       searchInput.addEventListener('input', renderRegistrations);
       filterSelect.addEventListener('change', renderRegistrations);
       refreshBtn.addEventListener('click', loadAllData);
+      copyEmailsBtn.addEventListener('click', openCollectedEmailsModal);
       csvBtn.addEventListener('click', exportCsv);
       addSectionTopBtn.addEventListener('click', addNewSection);
       addSectionBottomBtn.addEventListener('click', addNewSection);
       previewFormBtn.addEventListener('click', openPreviewModal);
       savePublishBtn.addEventListener('click', saveAndPublishConfig);
 
+      toggleAllBtn.addEventListener('click', function () {
+        const all = TF.flattenFields(draftConfig);
+        const allExpanded = all.length > 0 && expandedFieldIds.size >= all.length;
+        expandedFieldIds.clear();
+        if (!allExpanded) {
+          all.forEach(function (item) { expandedFieldIds.add(item.field.id); });
+        }
+        renderBuilder();
+      });
+
       resetDefaultBtn.addEventListener('click', function () {
-        if (!window.confirm('Reset the draft form back to the default Thaiba registration template? (Click Save & Publish afterward to apply live.)')) return;
+        if (!window.confirm('Reset the draft form back to the default Liqa\' registration template? (Click Save & Publish afterward to apply live.)')) return;
         draftConfig = TF.clone(TF.DEFAULT_FORM_CONFIG);
+        expandedFieldIds.clear();
         markDirty(true, 'Reset to default template (not yet published)');
         renderBuilder();
       });

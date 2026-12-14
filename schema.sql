@@ -5,6 +5,10 @@ create extension if not exists pgcrypto;
 create table if not exists public.registrations (
   id uuid primary key default gen_random_uuid(),
   created_at timestamptz not null default now(),
+  full_name text,
+  email text,
+  phone text,
+  whatsapp text,
   place text,
   district text,
   state text,
@@ -12,6 +16,7 @@ create table if not exists public.registrations (
   department text,
   institution text,
   designation text,
+  attending_liqa text,
   food_preference text,
   with_family text,
   family_total integer default 0,
@@ -29,6 +34,11 @@ create table if not exists public.registrations (
 
 -- If upgrading from an older schema, relax rigid legacy constraints so customized forms work freely.
 alter table public.registrations
+  add column if not exists full_name text,
+  add column if not exists email text,
+  add column if not exists phone text,
+  add column if not exists whatsapp text,
+  add column if not exists attending_liqa text,
   add column if not exists answers jsonb not null default '{}'::jsonb,
   add column if not exists meta jsonb not null default '{}'::jsonb;
 

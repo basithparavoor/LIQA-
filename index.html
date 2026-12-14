@@ -14,10 +14,9 @@
       <div id="brandmark" class="brandmark">T</div>
       <div class="topCopy">
         <p id="eyebrow" class="eyebrow">THAIBA GARDEN GROUP OF INSTITUTIONS</p>
-        <h1 id="formTitle">Visit &amp; Accommodation Registration</h1>
+        <h1 id="formTitle">Liqa' Programme &amp; Visit Registration</h1>
         <p id="formSubtitle" class="sub">Please complete the details below accurately.</p>
       </div>
-      <a class="adminLink" href="admin.html">ADMIN</a>
     </header>
 
     <div id="progressWrap" class="progressWrap hidden">
@@ -70,6 +69,8 @@
       let values = {};
       const sectionDomMap = new Map();
       const fieldDomMap = new Map();
+      const sameAsWatchers = [];
+      const dependentUpdaters = [];
 
       function showMessage(text, isSuccess) {
         statusMsg.textContent = text;
@@ -101,7 +102,7 @@
         eyebrowEl.textContent = b.eyebrow || '';
         eyebrowEl.classList.toggle('hidden', !b.eyebrow);
         titleEl.textContent = b.title || 'Registration';
-        document.title = (b.brandmark ? b.title + ' | Thaiba' : b.title) || 'Registration Portal';
+        document.title = (b.title ? b.title + ' | Thaiba' : 'Registration Portal');
         subtitleEl.textContent = b.subtitle || '';
         subtitleEl.classList.toggle('hidden', !b.subtitle);
         submitBtnLabel.textContent = b.submitText || 'SUBMIT REGISTRATION';
@@ -113,6 +114,111 @@
 
       function createFieldControl(field) {
         const id = field.id;
+
+        if (field.type === 'dependent_select') {
+          const wrap = document.createElement('div');
+          wrap.style.width = '100%';
+
+          const sel = document.createElement('select');
+          sel.name = id;
+
+          const fallbackInput = document.createElement('input');
+          fallbackInput.type = 'text';
+          fallbackInput.name = id + '_fallback';
+          fallbackInput.placeholder = 'Enter ' + field.label.toLowerCase();
+          fallbackInput.className = 'hidden';
+
+          let lastParentVal = null;
+          let usingFallback = false;
+
+          function refreshDependentOptions() {
+            const pId = field.parentFieldId || '';
+            const pVal = pId ? (values[pId] || '') : '';
+            if (pVal === lastParentVal) return;
+            lastParentVal = pVal;
+
+            const opts = TF.getDependentOptions(field, pVal);
+            values[id] = '';
+
+            if (pVal && opts.length === 0) {
+              // e.g. State = OTHER -> allow typing district manually
+              usingFallback = true;
+              sel.classList.add('hidden');
+              if (sel._festosTrigger && sel._festosTrigger.parentNode) {
+                sel._festosTrigger.parentNode.classList.add('hidden');
+              }
+              fallbackInput.classList.remove('hidden');
+              fallbackInput.value = '';
+            } else {
+              usingFallback = false;
+              fallbackInput.classList.add('hidden');
+              fallbackInput.value = '';
+              sel.classList.remove('hidden');
+              if (sel._festosTrigger && sel._festosTrigger.parentNode) {
+                sel._festosTrigger.parentNode.classList.remove('hidden');
+              }
+
+              sel.innerHTML = '';
+              const blank = document.createElement('option');
+              blank.value = '';
+              blank.textContent = !pVal
+                ? 'Select state first'
+                : (field.placeholder || ('Select ' + field.label.toLowerCase()));
+              sel.appendChild(blank);
+
+              opts.forEach(function (opt) {
+                const o = document.createElement('option');
+                o.value = opt;
+                o.textContent = opt;
+                sel.appendChild(o);
+              });
+              sel.value = '';
+            }
+          }
+
+          sel.addEventListener('change', function () {
+            if (!usingFallback) {
+              values[id] = sel.value;
+              syncVisibilityAndProgress();
+            }
+          });
+
+          fallbackInput.addEventListener('input', function () {
+            if (usingFallback) {
+              values[id] = fallbackInput.value;
+              syncVisibilityAndProgress();
+            }
+          });
+
+          wrap.appendChild(sel);
+          wrap.appendChild(fallbackInput);
+          refreshDependentOptions();
+          dependentUpdaters.push(refreshDependentOptions);
+
+          return {
+            el: wrap,
+            inputs: [sel, fallbackInput],
+            isDualMode: function () { return usingFallback; },
+            syncDependentState: function (isVis) {
+              const pVal = field.parentFieldId ? (values[field.parentFieldId] || '') : '';
+              if (usingFallback) {
+                sel.disabled = true;
+                sel.required = false;
+                fallbackInput.disabled = !isVis;
+                fallbackInput.required = isVis && field.required;
+              } else {
+                fallbackInput.disabled = true;
+                fallbackInput.required = false;
+                sel.disabled = !isVis || !pVal;
+                sel.required = isVis && field.required;
+              }
+            },
+            syncValue: function () {
+              lastParentVal = null;
+              refreshDependentOptions();
+            }
+          };
+        }
 
         if (field.type === 'select') {
           const sel = document.createElement('select');
@@ -130,6 +236,7 @@
           sel.value = values[id] || '';
           sel.addEventListener('change', function () {
             values[id] = sel.value;
+            dependentUpdaters.forEach(function (fn) { fn(); });
             syncVisibilityAndProgress();
           });
           return { el: sel, inputs: [sel], syncValue: function () { sel.value = values[id] || ''; } };
@@ -165,6 +272,7 @@
                 values[id] = opt;
               }
               syncChoiceCards();
+              dependentUpdaters.forEach(function (fn) { fn(); });
               syncVisibilityAndProgress();
             });
           });
@@ -213,6 +321,7 @@
         input.value = values[id] || '';
         input.addEventListener('input', function () {
           values[id] = input.value;
+          sameAsWatchers.forEach(function (fn) { fn(id); });
           syncVisibilityAndProgress();
         });
         return { el: input, inputs: [input], syncValue: function () { input.value = values[id] || ''; } };
@@ -226,6 +335,8 @@
         sectionsRoot.innerHTML = '';
         sectionDomMap.clear();
         fieldDomMap.clear();
+        sameAsWatchers.length = 0;
+        dependentUpdaters.length = 0;
 
         (config.sections || []).forEach(function (sec, idx) {
           const secEl = document.createElement('section');
@@ -264,6 +375,9 @@
             const hasCond = Boolean(field.condition && field.condition.rules && field.condition.rules.length);
             wrap.className = 'field' + (field.width === 'full' ? ' full' : '') + (hasCond ? ' conditionalReveal' : '');
 
+            const labelRow = document.createElement('div');
+            labelRow.className = 'fieldLabelRow';
+
             const label = document.createElement('div');
             label.className = 'fieldLabel';
             label.textContent = field.label;
@@ -272,7 +386,19 @@
               star.textContent = ' *';
               label.appendChild(star);
             }
-            wrap.appendChild(label);
+            labelRow.appendChild(label);
+
+            let sameBtn = null;
+            let isSameLinked = false;
+            if (field.sameAsField) {
+              sameBtn = document.createElement('button');
+              sameBtn.type = 'button';
+              sameBtn.className = 'sameAsBtn';
+              sameBtn.textContent = field.sameAsLabel || 'Same as Phone';
+              labelRow.appendChild(sameBtn);
+            }
+
+            wrap.appendChild(labelRow);
 
             if (field.hint) {
               const hint = document.createElement('div');
@@ -285,11 +411,46 @@
             wrap.appendChild(ctrl.el);
             grid.appendChild(wrap);
 
+            if (sameBtn && field.sameAsField) {
+              const targetInput = ctrl.inputs[0];
+              function syncFromSource() {
+                const srcVal = values[field.sameAsField] || '';
+                values[field.id] = srcVal;
+                targetInput.value = srcVal;
+              }
+              sameBtn.addEventListener('click', function () {
+                isSameLinked = !isSameLinked;
+                sameBtn.classList.toggle('active', isSameLinked);
+                if (isSameLinked) {
+                  syncFromSource();
+                  syncVisibilityAndProgress();
+                }
+              });
+              targetInput.addEventListener('input', function () {
+                if (isSameLinked && targetInput.value !== (values[field.sameAsField] || '')) {
+                  isSameLinked = false;
+                  sameBtn.classList.remove('active');
+                }
+              });
+              sameAsWatchers.push(function (changedId) {
+                if (changedId === field.sameAsField && isSameLinked) {
+                  syncFromSource();
+                }
+              });
+            }
+
             fieldDomMap.set(field.id, {
               field: field,
               wrap: wrap,
               inputs: ctrl.inputs,
-              syncValue: ctrl.syncValue
+              syncDependentState: ctrl.syncDependentState,
+              syncValue: function () {
+                ctrl.syncValue();
+                if (sameBtn) {
+                  isSameLinked = false;
+                  sameBtn.classList.remove('active');
+                }
+              }
             });
           });
 
@@ -328,17 +489,21 @@
           const isVis = vis.visibleFieldIds.has(id);
           entry.wrap.classList.toggle('hidden', !isVis);
 
-          entry.inputs.forEach(function (inp) {
-            inp.disabled = !isVis;
-            if (f.type !== 'checkbox') {
-              inp.required = isVis && f.required;
-            }
-            if (f.minFromField && entry.inputs[0]) {
-              const minVal = values[f.minFromField];
-              if (minVal) entry.inputs[0].min = String(minVal);
-              else entry.inputs[0].removeAttribute('min');
-            }
-          });
+          if (entry.syncDependentState) {
+            entry.syncDependentState(isVis);
+          } else {
+            entry.inputs.forEach(function (inp) {
+              inp.disabled = !isVis;
+              if (f.type !== 'checkbox') {
+                inp.required = isVis && f.required;
+              }
+              if (f.minFromField && entry.inputs[0]) {
+                const minVal = values[f.minFromField];
+                if (minVal) entry.inputs[0].min = String(minVal);
+                else entry.inputs[0].removeAttribute('min');
+              }
+            });
+          }
 
           if (isVis && f.required) {
             reqTotal += 1;
@@ -358,7 +523,6 @@
       }
 
       function validateVisibleRules(vis) {
-        // Validate required checkbox groups manually
         for (const item of TF.flattenFields(activeConfig)) {
           const f = item.field;
           if (!vis.visibleFieldIds.has(f.id)) continue;
@@ -370,7 +534,6 @@
           }
         }
 
-        // Preserve smart validation if default family breakdown fields are visible
         if (
           vis.visibleFieldIds.has('with_family') &&
           values['with_family'] === 'YES' &&
@@ -390,7 +553,6 @@
           if (a + c !== total) return 'Adults + Children count (' + (a + c) + ') must equal Total members (' + total + ').';
         }
 
-        // Preserve departure >= arrival validation when those fields exist and are visible
         if (
           vis.visibleFieldIds.has('arrival_date') &&
           vis.visibleFieldIds.has('arrival_time') &&

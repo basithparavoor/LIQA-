@@ -1,8 +1,10 @@
 (function (global) {
   const LEGACY_FIELDS = new Set([
-    'place', 'district', 'state', 'pin', 'department', 'institution',
-    'designation', 'food_preference', 'with_family', 'family_total',
-    'male_members', 'female_members', 'adult_members', 'child_members',
+    'full_name', 'email', 'phone', 'whatsapp',
+    'place', 'district', 'state', 'pin',
+    'department', 'institution', 'designation',
+    'attending_liqa', 'food_preference', 'with_family',
+    'family_total', 'male_members', 'female_members', 'adult_members', 'child_members',
     'arrival_date', 'arrival_time', 'departure_date', 'departure_time'
   ]);
 
@@ -10,12 +12,177 @@
     'family_total', 'male_members', 'female_members', 'adult_members', 'child_members'
   ]);
 
+  const INDIA_DISTRICTS_BY_STATE = {
+    'KERALA': [
+      'Alappuzha', 'Ernakulam', 'Idukki', 'Kannur', 'Kasaragod', 'Kollam',
+      'Kottayam', 'Kozhikode', 'Malappuram', 'Palakkad', 'Pathanamthitta',
+      'Thiruvananthapuram', 'Thrissur', 'Wayanad'
+    ],
+    'TAMIL NADU': [
+      'Ariyalur', 'Chengalpattu', 'Chennai', 'Coimbatore', 'Cuddalore', 'Dharmapuri',
+      'Dindigul', 'Erode', 'Kallakurichi', 'Kanchipuram', 'Kanyakumari', 'Karur',
+      'Krishnagiri', 'Madurai', 'Mayiladuthurai', 'Nagapattinam', 'Namakkal',
+      'Nilgiris', 'Perambalur', 'Pudukkottai', 'Ramanathapuram', 'Ranipet', 'Salem',
+      'Sivaganga', 'Tenkasi', 'Thanjavur', 'Theni', 'Thoothukudi', 'Tiruchirappalli',
+      'Tirunelveli', 'Tirupathur', 'Tiruppur', 'Tiruvallur', 'Tiruvannamalai',
+      'Tiruvarur', 'Vellore', 'Viluppuram', 'Virudhunagar'
+    ],
+    'KARNATAKA': [
+      'Bagalkot', 'Ballari', 'Belagavi', 'Bengaluru Rural', 'Bengaluru Urban',
+      'Bidar', 'Chamarajanagar', 'Chikkaballapur', 'Chikkamagaluru', 'Chitradurga',
+      'Dakshina Kannada', 'Davanagere', 'Dharwad', 'Gadag', 'Hassan', 'Haveri',
+      'Kalaburagi', 'Kodagu', 'Kolar', 'Koppal', 'Mandya', 'Mysuru', 'Raichur',
+      'Ramanagara', 'Shivamogga', 'Tumakuru', 'Udupi', 'Uttara Kannada',
+      'Vijayanagara', 'Vijayapura', 'Yadgir'
+    ],
+    'ANDHRA PRADESH': [
+      'Alluri Sitharama Raju', 'Anakapalli', 'Anantapur', 'Annamayya', 'Bapatla',
+      'Chittoor', 'Dr. B.R. Ambedkar Konaseema', 'East Godavari', 'Eluru', 'Guntur',
+      'Kakinada', 'Krishna', 'Kurnool', 'Nandyal', 'NTR', 'Palnadu',
+      'Parvathipuram Manyam', 'Prakasam', 'Sri Potti Sriramulu Nellore',
+      'Sri Sathya Sai', 'Srikakulam', 'Tirupati', 'Visakhapatnam', 'Vizianagaram',
+      'West Godavari', 'YSR Kadapa'
+    ],
+    'TELANGANA': [
+      'Adilabad', 'Bhadradri Kothagudem', 'Hanumakonda', 'Hyderabad', 'Jagtial',
+      'Jangaon', 'Jayashankar Bhupalpally', 'Jogulamba Gadwal', 'Kamareddy',
+      'Karimnagar', 'Khammam', 'Kumuram Bheem Asifabad', 'Mahabubabad',
+      'Mahabubnagar', 'Mancherial', 'Medak', 'Medchal-Malkajgiri', 'Mulugu',
+      'Nagarkurnool', 'Nalgonda', 'Narayanpet', 'Nirmal', 'Nizamabad',
+      'Peddapalli', 'Rajanna Sircilla', 'Ranga Reddy', 'Sangareddy', 'Siddipet',
+      'Suryapet', 'Vikarabad', 'Wanaparthy', 'Warangal', 'Yadadri Bhuvanagiri'
+    ],
+    'GOA': ['North Goa', 'South Goa'],
+    'MAHARASHTRA': [
+      'Ahilyanagar', 'Akola', 'Amravati', 'Beed', 'Bhandara', 'Buldhana',
+      'Chandrapur', 'Chhatrapati Sambhajinagar', 'Dharashiv', 'Dhule', 'Gadchiroli',
+      'Gondia', 'Hingoli', 'Jalgaon', 'Jalna', 'Kolhapur', 'Latur', 'Mumbai City',
+      'Mumbai Suburban', 'Nagpur', 'Nanded', 'Nandurbar', 'Nashik', 'Palghar',
+      'Parbhani', 'Pune', 'Raigad', 'Ratnagiri', 'Sangli', 'Satara', 'Sindhudurg',
+      'Solapur', 'Thane', 'Wardha', 'Washim', 'Yavatmal'
+    ],
+    'GUJARAT': [
+      'Ahmedabad', 'Amreli', 'Anand', 'Aravalli', 'Banaskantha', 'Bharuch',
+      'Bhavnagar', 'Botad', 'Chhota Udaipur', 'Dahod', 'Dang', 'Devbhumi Dwarka',
+      'Gandhinagar', 'Gir Somnath', 'Jamnagar', 'Junagadh', 'Kheda', 'Kutch',
+      'Mahisagar', 'Mehsana', 'Morbi', 'Narmada', 'Navsari', 'Panchmahal',
+      'Patan', 'Porbandar', 'Rajkot', 'Sabarkantha', 'Surat', 'Surendranagar',
+      'Tapi', 'Vadodara', 'Valsad'
+    ],
+    'RAJASTHAN': [
+      'Ajmer', 'Alwar', 'Banswara', 'Baran', 'Barmer', 'Bharatpur', 'Bhilwara',
+      'Bikaner', 'Bundi', 'Chittorgarh', 'Churu', 'Dausa', 'Dholpur', 'Dungarpur',
+      'Hanumangarh', 'Jaipur', 'Jaisalmer', 'Jalore', 'Jhalawar', 'Jhunjhunu',
+      'Jodhpur', 'Karauli', 'Kota', 'Nagaur', 'Pali', 'Pratapgarh', 'Rajsamand',
+      'Sawai Madhopur', 'Sikar', 'Sirohi', 'Sri Ganganagar', 'Tonk', 'Udaipur'
+    ],
+    'MADHYA PRADESH': [
+      'Agar Malwa', 'Alirajpur', 'Anuppur', 'Ashoknagar', 'Balaghat', 'Barwani',
+      'Betul', 'Bhind', 'Bhopal', 'Burhanpur', 'Chhatarpur', 'Chhindwara', 'Damoh',
+      'Datia', 'Dewas', 'Dhar', 'Dindori', 'Guna', 'Gwalior', 'Harda', 'Indore',
+      'Jabalpur', 'Jhabua', 'Katni', 'Khandwa', 'Khargone', 'Maihar', 'Mandla',
+      'Mandsaur', 'Mauganj', 'Morena', 'Narmadapuram', 'Narsinghpur', 'Neemuch',
+      'Niwari', 'Pandhurna', 'Panna', 'Raisen', 'Rajgarh', 'Ratlam', 'Rewa',
+      'Sagar', 'Satna', 'Sehore', 'Seoni', 'Shahdol', 'Shajapur', 'Sheopur',
+      'Shivpuri', 'Sidhi', 'Singrauli', 'Tikamgarh', 'Ujjain', 'Umaria', 'Vidisha'
+    ],
+    'UTTAR PRADESH': [
+      'Agra', 'Aligarh', 'Ambedkar Nagar', 'Amethi', 'Amroha', 'Auraiya',
+      'Ayodhya', 'Azamgarh', 'Baghpat', 'Bahraich', 'Ballia', 'Balrampur',
+      'Banda', 'Barabanki', 'Bareilly', 'Basti', 'Bhadohi', 'Bijnor', 'Budaun',
+      'Bulandshahr', 'Chandauli', 'Chitrakoot', 'Deoria', 'Etah', 'Etawah',
+      'Farrukhabad', 'Fatehpur', 'Firozabad', 'Gautam Buddha Nagar', 'Ghaziabad',
+      'Ghazipur', 'Gonda', 'Gorakhpur', 'Hamirpur', 'Hapur', 'Hardoi', 'Hathras',
+      'Jalaun', 'Jaunpur', 'Jhansi', 'Kannauj', 'Kanpur Dehat', 'Kanpur Nagar',
+      'Kasganj', 'Kaushambi', 'Kheri', 'Kushinagar', 'Lalitpur', 'Lucknow',
+      'Maharajganj', 'Mahoba', 'Mainpuri', 'Mathura', 'Mau', 'Meerut', 'Mirzapur',
+      'Moradabad', 'Muzaffarnagar', 'Pilibhit', 'Pratapgarh', 'Prayagraj',
+      'Raebareli', 'Rampur', 'Saharanpur', 'Sambhal', 'Sant Kabir Nagar',
+      'Shahjahanpur', 'Shamli', 'Shravasti', 'Siddharthnagar', 'Sitapur',
+      'Sonbhadra', 'Sultanpur', 'Unnao', 'Varanasi'
+    ],
+    'BIHAR': [
+      'Araria', 'Arwal', 'Aurangabad', 'Banka', 'Begusarai', 'Bhagalpur',
+      'Bhojpur', 'Buxar', 'Darbhanga', 'East Champaran', 'Gaya', 'Gopalganj',
+      'Jamui', 'Jehanabad', 'Kaimur', 'Katihar', 'Khagaria', 'Kishanganj',
+      'Lakhisarai', 'Madhepura', 'Madhubani', 'Munger', 'Muzaffarpur', 'Nalanda',
+      'Nawada', 'Patna', 'Purnia', 'Rohtas', 'Saharsa', 'Samastipur', 'Saran',
+      'Sheikhpura', 'Sheohar', 'Sitamarhi', 'Siwan', 'Supaul', 'Vaishali',
+      'West Champaran'
+    ],
+    'JHARKHAND': [
+      'Bokaro', 'Chatra', 'Deoghar', 'Dhanbad', 'Dumka', 'East Singhbhum',
+      'Garhwa', 'Giridih', 'Godda', 'Gumla', 'Hazaribagh', 'Jamtara', 'Khunti',
+      'Koderma', 'Latehar', 'Lohardaga', 'Pakur', 'Palamu', 'Ramgarh', 'Ranchi',
+      'Sahibganj', 'Seraikela Kharsawan', 'Simdega', 'West Singhbhum'
+    ],
+    'WEST BENGAL': [
+      'Alipurduar', 'Bankura', 'Birbhum', 'Cooch Behar', 'Dakshin Dinajpur',
+      'Darjeeling', 'Hooghly', 'Howrah', 'Jalpaiguri', 'Jhargram', 'Kalimpong',
+      'Kolkata', 'Malda', 'Murshidabad', 'Nadia', 'North 24 Parganas',
+      'Paschim Bardhaman', 'Paschim Medinipur', 'Purba Bardhaman',
+      'Purba Medinipur', 'Purulia', 'South 24 Parganas', 'Uttar Dinajpur'
+    ],
+    'ODISHA': [
+      'Angul', 'Balangir', 'Balasore', 'Bargarh', 'Bhadrak', 'Boudh', 'Cuttack',
+      'Deogarh', 'Dhenkanal', 'Gajapati', 'Ganjam', 'Jagatsinghpur', 'Jajpur',
+      'Jharsuguda', 'Kalahandi', 'Kandhamal', 'Kendrapara', 'Kendujhar',
+      'Khordha', 'Koraput', 'Malkangiri', 'Mayurbhanj', 'Nabarangpur', 'Nayagarh',
+      'Nuapada', 'Puri', 'Rayagada', 'Sambalpur', 'Subarnapur', 'Sundargarh'
+    ],
+    'ASSAM': [
+      'Bajali', 'Baksa', 'Barpeta', 'Biswanath', 'Bongaigaon', 'Cachar',
+      'Charaideo', 'Chirang', 'Darrang', 'Dhemaji', 'Dhubri', 'Dibrugarh',
+      'Dima Hasao', 'Goalpara', 'Golaghat', 'Hailakandi', 'Hojai', 'Jorhat',
+      'Kamrup', 'Kamrup Metropolitan', 'Karbi Anglong', 'Karimganj', 'Kokrajhar',
+      'Lakhimpur', 'Majuli', 'Morigaon', 'Nagaon', 'Nalbari', 'Sivasagar',
+      'Sonitpur', 'South Salmara-Mankachar', 'Tamulpur', 'Tinsukia', 'Udalguri',
+      'West Karbi Anglong'
+    ],
+    'DELHI': [
+      'Central Delhi', 'East Delhi', 'New Delhi', 'North Delhi', 'North East Delhi',
+      'North West Delhi', 'Shahdara', 'South Delhi', 'South East Delhi',
+      'South West Delhi', 'West Delhi'
+    ],
+    'PUNJAB': [
+      'Amritsar', 'Barnala', 'Bathinda', 'Faridkot', 'Fatehgarh Sahib', 'Fazilka',
+      'Ferozepur', 'Gurdaspur', 'Hoshiarpur', 'Jalandhar', 'Kapurthala',
+      'Ludhiana', 'Malerkotla', 'Mansa', 'Moga', 'Pathankot', 'Patiala',
+      'Rupnagar', 'Sahibzada Ajit Singh Nagar', 'Sangrur',
+      'Shaheed Bhagat Singh Nagar', 'Sri Muktsar Sahib', 'Tarn Taran'
+    ],
+    'HARYANA': [
+      'Ambala', 'Bhiwani', 'Charkhi Dadri', 'Faridabad', 'Fatehabad', 'Gurugram',
+      'Hisar', 'Jhajjar', 'Jind', 'Kaithal', 'Karnal', 'Kurukshetra',
+      'Mahendragarh', 'Nuh', 'Palwal', 'Panchkula', 'Panipat', 'Rewari',
+      'Rohtak', 'Sirsa', 'Sonipat', 'Yamunanagar'
+    ],
+    'HIMACHAL PRADESH': [
+      'Bilaspur', 'Chamba', 'Hamirpur', 'Kangra', 'Kinnaur', 'Kullu',
+      'Lahaul and Spiti', 'Mandi', 'Shimla', 'Sirmaur', 'Solan', 'Una'
+    ],
+    'UTTARAKHAND': [
+      'Almora', 'Bageshwar', 'Chamoli', 'Champawat', 'Dehradun', 'Haridwar',
+      'Nainital', 'Pauri Garhwal', 'Pithoragarh', 'Rudraprayag', 'Tehri Garhwal',
+      'Udham Singh Nagar', 'Uttarkashi'
+    ],
+    'CHHATTISGARH': [
+      'Balod', 'Baloda Bazar', 'Balrampur', 'Bastar', 'Bemetara', 'Bijapur',
+      'Bilaspur', 'Dantewada', 'Dhamtari', 'Durg', 'Gariaband',
+      'Gaurela-Pendra-Marwahi', 'Janjgir-Champa', 'Jashpur', 'Kabirdham',
+      'Kanker', 'Khairagarh-Chhuikhadan-Gandai', 'Kondagaon', 'Korba', 'Koriya',
+      'Mahasamund', 'Manendragarh-Chirmiri-Bharatpur', 'Mohla-Manpur-Ambagarh Chowki',
+      'Mungeli', 'Narayanpur', 'Raigarh', 'Raipur', 'Rajnandgaon',
+      'Sakti', 'Sarangarh-Bilaigarh', 'Sukma', 'Surajpur', 'Surguja'
+    ]
+  };
+
   const DEFAULT_FORM_CONFIG = {
-    version: 2,
+    version: 3,
     branding: {
       brandmark: 'T',
       eyebrow: 'THAIBA GARDEN GROUP OF INSTITUTIONS',
-      title: 'Visit & Accommodation Registration',
+      title: "Liqa' Programme & Visit Registration",
       subtitle: 'Please complete the details below accurately.',
       submitText: 'SUBMIT REGISTRATION',
       successMessage: 'Registration submitted successfully. Thank you.',
@@ -24,33 +191,67 @@
     },
     sections: [
       {
+        id: 'sec_personal',
+        title: 'Personal & contact details',
+        description: '',
+        condition: null,
+        fields: [
+          {
+            id: 'full_name',
+            type: 'text',
+            label: 'Full Name',
+            placeholder: 'Enter your full name',
+            hint: '',
+            required: true,
+            width: 'half',
+            options: [],
+            condition: null
+          },
+          {
+            id: 'email',
+            type: 'email',
+            label: 'Email Address',
+            placeholder: 'name@example.com',
+            hint: '',
+            required: true,
+            width: 'half',
+            options: [],
+            condition: null
+          },
+          {
+            id: 'phone',
+            type: 'tel',
+            label: 'Phone Number',
+            placeholder: 'Enter mobile number',
+            hint: '',
+            required: true,
+            width: 'half',
+            inputMode: 'tel',
+            options: [],
+            condition: null
+          },
+          {
+            id: 'whatsapp',
+            type: 'tel',
+            label: 'WhatsApp Number',
+            placeholder: 'Enter WhatsApp number',
+            hint: '',
+            required: true,
+            width: 'half',
+            inputMode: 'tel',
+            sameAsField: 'phone',
+            sameAsLabel: 'Same as Phone',
+            options: [],
+            condition: null
+          }
+        ]
+      },
+      {
         id: 'sec_location',
         title: 'Location details',
         description: '',
         condition: null,
         fields: [
-          {
-            id: 'place',
-            type: 'text',
-            label: 'Place',
-            placeholder: 'Enter place / locality',
-            hint: '',
-            required: true,
-            width: 'half',
-            options: [],
-            condition: null
-          },
-          {
-            id: 'district',
-            type: 'text',
-            label: 'District',
-            placeholder: 'Enter district',
-            hint: '',
-            required: true,
-            width: 'half',
-            options: [],
-            condition: null
-          },
           {
             id: 'state',
             type: 'select',
@@ -66,6 +267,29 @@
               'ASSAM', 'DELHI', 'PUNJAB', 'HARYANA', 'HIMACHAL PRADESH',
               'UTTARAKHAND', 'CHHATTISGARH', 'OTHER'
             ],
+            condition: null
+          },
+          {
+            id: 'district',
+            type: 'dependent_select',
+            label: 'District',
+            placeholder: 'Select district',
+            hint: 'Choose your state first to view its districts.',
+            required: true,
+            width: 'half',
+            parentFieldId: 'state',
+            options: [],
+            condition: null
+          },
+          {
+            id: 'place',
+            type: 'text',
+            label: 'Place',
+            placeholder: 'Enter place / locality',
+            hint: '',
+            required: true,
+            width: 'half',
+            options: [],
             condition: null
           },
           {
@@ -127,8 +351,27 @@
             placeholder: 'Your designation',
             hint: '',
             required: true,
-            width: 'half',
+            width: 'full',
             options: [],
+            condition: null
+          }
+        ]
+      },
+      {
+        id: 'sec_liqa',
+        title: "Liqa' Programme & Hospitality",
+        description: '',
+        condition: null,
+        fields: [
+          {
+            id: 'attending_liqa',
+            type: 'radio',
+            label: "Are you coming to Liqa' Programme?",
+            placeholder: '',
+            hint: '',
+            required: true,
+            width: 'full',
+            options: ['YES', 'NO'],
             condition: null
           },
           {
@@ -140,16 +383,11 @@
             required: true,
             width: 'half',
             options: ['VEG', 'NON-VEG'],
-            condition: null
-          }
-        ]
-      },
-      {
-        id: 'sec_family',
-        title: 'Family information',
-        description: '',
-        condition: null,
-        fields: [
+            condition: {
+              mode: 'all',
+              rules: [{ fieldId: 'attending_liqa', operator: 'equals', value: 'YES' }]
+            }
+          },
           {
             id: 'with_family',
             type: 'radio',
@@ -157,10 +395,13 @@
             placeholder: '',
             hint: '',
             required: true,
-            width: 'full',
+            width: 'half',
             defaultValue: 'NO',
             options: ['NO', 'YES'],
-            condition: null
+            condition: {
+              mode: 'all',
+              rules: [{ fieldId: 'attending_liqa', operator: 'equals', value: 'YES' }]
+            }
           },
           {
             id: 'family_total',
@@ -175,7 +416,10 @@
             options: [],
             condition: {
               mode: 'all',
-              rules: [{ fieldId: 'with_family', operator: 'equals', value: 'YES' }]
+              rules: [
+                { fieldId: 'attending_liqa', operator: 'equals', value: 'YES' },
+                { fieldId: 'with_family', operator: 'equals', value: 'YES' }
+              ]
             }
           },
           {
@@ -191,7 +435,10 @@
             options: [],
             condition: {
               mode: 'all',
-              rules: [{ fieldId: 'with_family', operator: 'equals', value: 'YES' }]
+              rules: [
+                { fieldId: 'attending_liqa', operator: 'equals', value: 'YES' },
+                { fieldId: 'with_family', operator: 'equals', value: 'YES' }
+              ]
             }
           },
           {
@@ -207,7 +454,10 @@
             options: [],
             condition: {
               mode: 'all',
-              rules: [{ fieldId: 'with_family', operator: 'equals', value: 'YES' }]
+              rules: [
+                { fieldId: 'attending_liqa', operator: 'equals', value: 'YES' },
+                { fieldId: 'with_family', operator: 'equals', value: 'YES' }
+              ]
             }
           },
           {
@@ -223,7 +473,10 @@
             options: [],
             condition: {
               mode: 'all',
-              rules: [{ fieldId: 'with_family', operator: 'equals', value: 'YES' }]
+              rules: [
+                { fieldId: 'attending_liqa', operator: 'equals', value: 'YES' },
+                { fieldId: 'with_family', operator: 'equals', value: 'YES' }
+              ]
             }
           },
           {
@@ -239,7 +492,10 @@
             options: [],
             condition: {
               mode: 'all',
-              rules: [{ fieldId: 'with_family', operator: 'equals', value: 'YES' }]
+              rules: [
+                { fieldId: 'attending_liqa', operator: 'equals', value: 'YES' },
+                { fieldId: 'with_family', operator: 'equals', value: 'YES' }
+              ]
             }
           }
         ]
@@ -248,7 +504,10 @@
         id: 'sec_travel',
         title: 'Travel schedule',
         description: '',
-        condition: null,
+        condition: {
+          mode: 'all',
+          rules: [{ fieldId: 'attending_liqa', operator: 'equals', value: 'YES' }]
+        },
         fields: [
           {
             id: 'arrival_date',
@@ -347,6 +606,10 @@
       pattern: f.pattern || '',
       inputMode: f.inputMode || '',
       minFromField: f.minFromField || '',
+      parentFieldId: f.parentFieldId || '',
+      sameAsField: f.sameAsField || '',
+      sameAsLabel: f.sameAsLabel || '',
+      optionsMap: f.optionsMap && typeof f.optionsMap === 'object' ? clone(f.optionsMap) : null,
       options: options,
       condition: normalizeCondition(f.condition)
     };
@@ -383,10 +646,23 @@
       : base.sections;
 
     return {
-      version: 2,
+      version: 3,
       branding: branding,
       sections: sections
     };
+  }
+
+  function getDependentOptions(field, parentValue) {
+    if (!field) return [];
+    const map = field.optionsMap || (field.parentFieldId === 'state' ? INDIA_DISTRICTS_BY_STATE : null);
+    if (!map || !parentValue) return [];
+    const key = String(parentValue).trim();
+    if (Array.isArray(map[key])) return map[key];
+    const upper = key.toUpperCase();
+    for (const k of Object.keys(map)) {
+      if (k.toUpperCase() === upper && Array.isArray(map[k])) return map[k];
+    }
+    return [];
   }
 
   function hasNonEmptyValue(val) {
@@ -438,7 +714,6 @@
     const visibleSectionIds = new Set();
     const visibleFieldIds = new Set();
 
-    // Multi-pass fixed-point evaluation so chained option-based questions resolve in any order
     for (let pass = 0; pass < 8; pass++) {
       let changed = false;
       const nextSections = new Set();
@@ -509,11 +784,13 @@
 
   global.ThaibaForm = {
     DEFAULT_FORM_CONFIG: DEFAULT_FORM_CONFIG,
+    INDIA_DISTRICTS_BY_STATE: INDIA_DISTRICTS_BY_STATE,
     LEGACY_FIELDS: LEGACY_FIELDS,
     NUMBER_LEGACY_FIELDS: NUMBER_LEGACY_FIELDS,
     clone: clone,
     uid: uid,
     normalizeConfig: normalizeConfig,
+    getDependentOptions: getDependentOptions,
     evaluateCondition: evaluateCondition,
     computeVisibility: computeVisibility,
     flattenFields: flattenFields,
