@@ -144,6 +144,11 @@
         <select id="filterSelect" class="control">
           <option value="">All records</option>
         </select>
+        <div id="institutionFilterWrap" class="toolbarFilterWrap hidden">
+          <select id="institutionFilterSelect" class="control">
+            <option value="">All Institutions</option>
+          </select>
+        </div>
         <select id="sortSelect" class="control">
           <option value="newest">Sort: Newest First</option>
           <option value="oldest">Sort: Oldest First</option>
@@ -541,6 +546,8 @@
       const tableModeBtn = document.getElementById('tableModeBtn');
       const searchInput = document.getElementById('searchInput');
       const filterSelect = document.getElementById('filterSelect');
+      const institutionFilterWrap = document.getElementById('institutionFilterWrap');
+      const institutionFilterSelect = document.getElementById('institutionFilterSelect');
       const sortSelect = document.getElementById('sortSelect');
       const refreshBtn = document.getElementById('refreshBtn');
       const qrCheckInBtn = document.getElementById('qrCheckInBtn');
@@ -790,6 +797,56 @@
         return firstChoice ? firstChoice.field : null;
       }
 
+      function getInstitutionFilterOptions(deptVal) {
+        const ff = getFilterField();
+        if (!ff || ff.id !== 'department' || !deptVal) return [];
+        const vals = new Set();
+        const preset = (TF.INSTITUTIONS_BY_DEPARTMENT && TF.INSTITUTIONS_BY_DEPARTMENT[deptVal]) || [];
+        preset.forEach(function (v) { if (v && v !== 'OTHER') vals.add(v); });
+        if (deptVal === 'MORAL ACADEMY') {
+          vals.add('TMA OFFICE');
+          (TF.MORAL_DIVISIONS || []).forEach(function (v) { if (v) vals.add(v); });
+        }
+        rows.forEach(function (r) {
+          const rDept = getRowValue(r, 'department');
+          if (rDept !== deptVal) return;
+          const v = getRowValue(r, 'institution') || getRowValue(r, 'moral_division') || getRowValue(r, 'moral_unit');
+          if (v) vals.add(v);
+        });
+        return Array.from(vals);
+      }
+
+      function populateInstitutionFilterDropdown() {
+        if (!institutionFilterWrap || !institutionFilterSelect) return;
+        const deptVal = filterSelect.value;
+        const opts = getInstitutionFilterOptions(deptVal);
+        const prev = institutionFilterSelect.value;
+
+        institutionFilterSelect.innerHTML = '';
+        const allOpt = document.createElement('option');
+        allOpt.value = '';
+        allOpt.textContent = deptVal === 'MORAL ACADEMY' ? 'All Divisions / Units' : 'All Institutions';
+        institutionFilterSelect.appendChild(allOpt);
+
+        if (!deptVal || !opts.length) {
+          institutionFilterSelect.value = '';
+          institutionFilterWrap.classList.add('hidden');
+          if (window.festosEnhanceSingleSelect) window.festosEnhanceSingleSelect(institutionFilterSelect);
+          return;
+        }
+
+        opts.forEach(function (opt) {
+          const o = document.createElement('option');
+          o.value = opt;
+          o.textContent = opt;
+          institutionFilterSelect.appendChild(o);
+        });
+
+        institutionFilterSelect.value = opts.includes(prev) ? prev : '';
+        institutionFilterWrap.classList.remove('hidden');
+        if (window.festosEnhanceSingleSelect) window.festosEnhanceSingleSelect(institutionFilterSelect);
+      }
+
       function populateFilterDropdown() {
         const ff = getFilterField();
         const prev = filterSelect.value;
@@ -814,6 +871,7 @@
         }
         filterSelect.value = Array.from(filterSelect.options).some(function (o) { return o.value === prev; }) ? prev : '';
         if (window.festosEnhanceSingleSelect) window.festosEnhanceSingleSelect(filterSelect);
+        populateInstitutionFilterDropdown();
       }
 
       function matchesQuickFilter(r, qf) {
@@ -835,6 +893,9 @@
         const q = searchInput.value.trim().toLowerCase();
         const ff = getFilterField();
         const fVal = filterSelect.value;
+        const instVal = (institutionFilterSelect && institutionFilterWrap && !institutionFilterWrap.classList.contains('hidden'))
+          ? institutionFilterSelect.value
+          : '';
         const sortBy = sortSelect ? sortSelect.value : 'newest';
 
         const list = rows.filter(function (r) {
@@ -842,6 +903,12 @@
           if (ff && fVal) {
             const rv = getRowValue(r, ff.id);
             if (!rv.split(',').map(function (s) { return s.trim(); }).includes(fVal) && rv !== fVal) {
+              return false;
+            }
+          }
+          if (instVal) {
+            const rInst = getRowValue(r, 'institution') || getRowValue(r, 'moral_division') || getRowValue(r, 'moral_unit');
+            if (!rInst.split(',').map(function (s) { return s.trim(); }).includes(instVal) && rInst !== instVal) {
               return false;
             }
           }
@@ -5653,7 +5720,14 @@
         liveDrafts = liveDrafts.filter(function (d) { return !idSet.has(d.session_id); });
         renderLiveDrafts();
       });
-      filterSelect.addEventListener('change', renderRegistrations);
+      filterSelect.addEventListener('change', function () {
+        if (institutionFilterSelect) institutionFilterSelect.value = '';
+        populateInstitutionFilterDropdown();
+        renderRegistrations();
+      });
+      if (institutionFilterSelect) {
+        institutionFilterSelect.addEventListener('change', renderRegistrations);
+      }
       sortSelect.addEventListener('change', renderRegistrations);
       tableModeBtn.addEventListener('click', function () {
         tableViewMode = tableViewMode === 'summary' ? 'full' : 'summary';

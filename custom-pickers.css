@@ -33,9 +33,16 @@
   align-items: center;
 }
 
-.toolbar .festos-select-wrap {
+.toolbar .festos-select-wrap,
+.toolbar .toolbarFilterWrap {
   flex: 0 1 220px;
   min-width: 180px;
+}
+
+.toolbar .toolbarFilterWrap .festos-select-wrap {
+  width: 100%;
+  min-width: 0;
+  flex: 1 1 auto;
 }
 
 .activityFilterBar .festos-select-wrap {
@@ -44,7 +51,8 @@
 }
 
 @media (max-width: 768px) {
-  .toolbar .festos-select-wrap {
+  .toolbar .festos-select-wrap,
+  .toolbar .toolbarFilterWrap {
     flex: 1 1 calc(50% - 4px);
     min-width: 0;
   }
@@ -62,7 +70,8 @@
 }
 
 @media (max-width: 400px) {
-  .toolbar .festos-select-wrap {
+  .toolbar .festos-select-wrap,
+  .toolbar .toolbarFilterWrap {
     flex: 1 1 100%;
     min-width: 0;
   }
